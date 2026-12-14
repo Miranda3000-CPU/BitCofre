@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+coverage/
+package-lock.json
+bun.lock
+public/
+.husky/
+.aistudio/
+*.jpg
+*.png

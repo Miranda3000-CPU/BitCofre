@@ -1,0 +1,6 @@
+{
+  "name": "CriptoFisco 2027",
+  "description": "Controle de portfólio cripto multichain, cálculo de Preço Médio Ponderado, termômetros fiscais DeCripto/IN 1888 e Lei 14.754, e gerador de relatórios IRPF 2027.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
