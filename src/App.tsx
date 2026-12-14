@@ -584,12 +584,11 @@ export function App() {
   const navContent = (
     <div className="flex flex-col h-full justify-between px-3 py-5">
       <div className="space-y-6">
-        {/* Brand with Generated Logo */}
+        {/* Brand Logo */}
         <div className="flex items-center gap-3 px-2">
           <img
-            src="/assets/bitcofre-logo.jpg"
+            src="/assets/bitcofre-logo.svg"
             alt="BitCofre Logo"
-            referrerPolicy="no-referrer"
             className="w-10 h-10 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/15 shrink-0"
           />
           <div>

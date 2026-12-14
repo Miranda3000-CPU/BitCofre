@@ -14,7 +14,7 @@ Este documento define as convenções, fluxos e comandos obrigatórios para trab
 Instale as dependências:
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 ```
 
 Inicie o servidor de desenvolvimento na porta `3000`:

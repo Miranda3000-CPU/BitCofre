@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/assets/bitcofre-logo.jpg" alt="BitCofre Logo" width="160" style="border-radius: 24px;" />
+  <img src="public/assets/bitcofre-logo.svg" alt="BitCofre Logo" width="140" />
   <h1>BitCofre — Bitcoin, DCA &amp; Fisco BR</h1>
   <p>
     <strong>Painel local-first para acumulação de Bitcoin, conferência de carteiras via xpub/endereço e conformidade fiscal brasileira (IRPF Anual, DARF 4600, Lei 14.754/2023 e DeCripto).</strong>
@@ -26,19 +26,23 @@ O **BitCofre** foi construído para quem acumula Bitcoin ao longo do tempo em m�
 
 ---
 
-## Demonstração
+## Demonstração (Capturas Reais da Aplicação)
 
 ### 1. Painel Principal, Patrimônio e Evolução vs. CDI
 
-![Painel do BitCofre](public/assets/demos/painel.jpg)
+![Painel do BitCofre](public/assets/demos/painel.png)
 
-### 2. Conformidade Fiscal Brasileira (IRPF, DARF & DeCripto)
+### 2. Aportes, Plano Mensal de DCA e Histórico
 
-![Módulo Fiscal do BitCofre](public/assets/demos/fiscal.jpg)
+![Aportes do BitCofre](public/assets/demos/aportes.png)
 
 ### 3. Conferência de Carteiras On-Chain (Somente Leitura)
 
-![Carteiras do BitCofre](public/assets/demos/carteiras.jpg)
+![Carteiras do BitCofre](public/assets/demos/carteiras.png)
+
+### 4. Conformidade Fiscal Brasileira (IRPF, DARF 4600 & DeCripto)
+
+![Módulo Fiscal do BitCofre](public/assets/demos/fiscal.png)
 
 ---
 
@@ -53,7 +57,7 @@ O **BitCofre** foi construído para quem acumula Bitcoin ao longo do tempo em m�
 
 ```bash
 # Instalar dependências
-npm install --legacy-peer-deps
+npm install
 
 # Iniciar servidor de desenvolvimento (http://localhost:3000)
 npm run dev
