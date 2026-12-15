@@ -132,6 +132,7 @@ export function App() {
         setActiveTab(tab);
         setMobileMenuOpen(false);
       },
+      onFinish: () => setMobileMenuOpen(false),
     });
   }, []);
 
