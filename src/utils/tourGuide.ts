@@ -3,20 +3,38 @@ import 'driver.js/dist/driver.css';
 
 export const STORAGE_TOUR_SEEN_KEY = 'bitcofre_tour_seen_v1';
 
+type TourTab =
+  | 'painel'
+  | 'entries'
+  | 'wallets'
+  | 'buckets'
+  | 'numbers'
+  | 'goals'
+  | 'fiscal'
+  | 'settings';
+
 export function startSpotlightTour(options?: {
   onEnsurePainel?: () => void;
+  onNavigateTab?: (tab: TourTab) => void;
   onFinish?: () => void;
 }) {
   options?.onEnsurePainel?.();
 
   window.setTimeout(() => {
+    let tour: ReturnType<typeof driver>;
+
+    const navigateAndAdvance = (tab: TourTab) => {
+      options?.onNavigateTab?.(tab);
+      window.setTimeout(() => tour.moveNext(), 220);
+    };
+
     const candidateSteps: DriveStep[] = [
       {
         element: '[data-tour="sidebar-nav"]',
         popover: {
           title: 'Navegação do BitCofre',
           description:
-            'Controle seu Bitcoin e obrigações fiscais no Brasil: Painel, Aportes, Carteiras on-chain, Colchão e baldes, Números, Metas, IR & DARF/DeCripto e Ajustes locais.',
+            'O menu reúne todas as áreas: Painel, Aportes, Carteiras, Colchão e baldes, Números, Metas, IR & DARF / DeCripto e Ajustes. O tour vai percorrer cada uma delas.',
           side: 'right',
           align: 'start',
         },
@@ -24,9 +42,9 @@ export function startSpotlightTour(options?: {
       {
         element: '[data-tour="painel-hero"]',
         popover: {
-          title: 'Patrimônio em Bitcoin & Cotação ao Vivo',
+          title: 'Painel de patrimônio',
           description:
-            'Veja seu saldo consolidado em BTC, sats, reais e dólares, a valorização sobre o custo médio, o progresso da meta e a cotação ao vivo.',
+            'Veja o patrimônio consolidado em Bitcoin, sats, reais e dólares, além da cotação e do progresso da sua meta.',
           side: 'bottom',
           align: 'center',
         },
@@ -34,9 +52,9 @@ export function startSpotlightTour(options?: {
       {
         element: '[data-tour="painel-kpis"]',
         popover: {
-          title: 'Preço Médio & Comparativo com o CDI',
+          title: 'Indicadores da carteira',
           description:
-            'Compare seu custo médio ponderado com o valor atual e descubra quanto o mesmo capital teria rendido no CDI.',
+            'Acompanhe preço médio, valorização e comparação do desempenho da carteira com o CDI.',
           side: 'bottom',
           align: 'center',
         },
@@ -44,9 +62,9 @@ export function startSpotlightTour(options?: {
       {
         element: '[data-tour="painel-evolution"]',
         popover: {
-          title: 'Gráfico de Evolução',
+          title: 'Evolução do patrimônio',
           description:
-            'Acompanhe sua carteira em Bitcoin frente ao capital aportado e ao rendimento acumulado no CDI.',
+            'Compare a evolução da carteira em Bitcoin com o capital aportado e o rendimento equivalente do CDI.',
           side: 'top',
           align: 'center',
         },
@@ -54,23 +72,93 @@ export function startSpotlightTour(options?: {
       {
         element: '[data-tour="header-tools"]',
         popover: {
-          title: 'Privacidade, Tema e Alertas',
+          title: 'Ferramentas rápidas',
           description:
-            'Oculte valores em um clique, alterne claro/escuro e receba alertas de baldes liberados, recebimentos on-chain, DARF 4600 ou DeCripto.',
+            'Atualize a cotação, oculte valores, alterne o tema, consulte alertas e reinicie este tour quando quiser.',
           side: 'bottom',
           align: 'end',
+        },
+        onNextClick: () => navigateAndAdvance('entries'),
+      },
+      {
+        element: '[data-tour="view-entries"]',
+        popover: {
+          title: 'Aportes e plano DCA',
+          description:
+            'Registre compras e vendas, consulte o histórico, importe lançamentos por CSV e configure ou execute seu plano mensal de DCA.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('wallets'),
+      },
+      {
+        element: '[data-tour="view-wallets"]',
+        popover: {
+          title: 'Carteiras somente leitura',
+          description:
+            'Cadastre carteiras por xpub, ypub, zpub ou endereço público. O BitCofre consulta os dados on-chain sem solicitar sua seed ou assumir controle dos fundos.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('buckets'),
+      },
+      {
+        element: '[data-tour="view-buckets"]',
+        popover: {
+          title: 'Colchão de liquidez e baldes',
+          description:
+            'Controle a reserva em reais e acompanhe as faixas de queda em relação à máxima histórica. Os gatilhos ajudam no planejamento; a compra continua dependendo da sua confirmação.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('numbers'),
+      },
+      {
+        element: '[data-tour="view-numbers"]',
+        popover: {
+          title: 'Números e desempenho',
+          description:
+            'Consulte métricas de retorno, constância dos aportes e evolução da acumulação para avaliar sua estratégia.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('goals'),
+      },
+      {
+        element: '[data-tour="view-goals"]',
+        popover: {
+          title: 'Metas em Bitcoin',
+          description:
+            'Defina objetivos em BTC, acompanhe o progresso e escolha qual meta deve aparecer como principal no painel.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('fiscal'),
+      },
+      {
+        element: '[data-tour="view-fiscal"]',
+        popover: {
+          title: 'Organização fiscal brasileira',
+          description:
+            'Explore os demonstrativos de IRPF, o acompanhamento de vendas e ganhos para DARF 4600 e os indicadores relacionados à DeCripto. Use os dados como apoio à conferência das suas obrigações.',
+          side: 'top',
+          align: 'center',
+        },
+        onNextClick: () => navigateAndAdvance('settings'),
+      },
+      {
+        element: '[data-tour="view-settings"]',
+        popover: {
+          title: 'Ajustes, backup e privacidade',
+          description:
+            'Configure parâmetros, exporte seus dados locais em JSON, restaure um backup ou limpe o espaço de trabalho. Seus dados permanecem sob seu controle no navegador.',
+          side: 'top',
+          align: 'center',
         },
       },
     ];
 
-    const availableSteps = candidateSteps.filter((step) => {
-      if (!step.element || typeof step.element !== 'string') return true;
-      return document.querySelector(step.element) !== null;
-    });
-
-    if (availableSteps.length === 0) return;
-
-    const tour = driver({
+    tour = driver({
       showProgress: true,
       animate: true,
       smoothScroll: true,
@@ -84,7 +172,7 @@ export function startSpotlightTour(options?: {
       prevBtnText: 'Anterior',
       doneBtnText: 'Concluir',
       progressText: '{{current}} de {{total}}',
-      steps: availableSteps,
+      steps: candidateSteps,
       onDestroyed: () => {
         try {
           localStorage.setItem(STORAGE_TOUR_SEEN_KEY, 'true');
@@ -96,5 +184,5 @@ export function startSpotlightTour(options?: {
     });
 
     tour.drive();
-  }, 140);
+  }, 180);
 }
