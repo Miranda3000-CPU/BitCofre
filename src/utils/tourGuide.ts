@@ -96,7 +96,7 @@ export function startSpotlightTour(options?: {
         side: 'right',
         align: 'start',
       },
-      allowPageInteraction: true,
+      allowedElements: '[data-tour="sidebar-nav"]',
       onHighlighted: () => {
         currentMenuTab = tab;
         menuNavigationEnabled = true;
@@ -137,7 +137,7 @@ export function startSpotlightTour(options?: {
           );
           return menus.find((menu) => menu.getClientRects().length > 0) ?? menus[0]!;
         },
-        allowPageInteraction: true,
+        allowedElements: '[data-tour="sidebar-nav"]',
         onHighlighted: () => {
           menuNavigationEnabled = true;
           currentMenuTab = null;
