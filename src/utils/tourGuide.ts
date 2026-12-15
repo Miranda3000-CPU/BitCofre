@@ -35,6 +35,17 @@ export function startSpotlightTour(options?: {
   window.setTimeout(() => {
     let tour: ReturnType<typeof driver>;
     let currentMenuTab: TourTab | null = null;
+    let menuNavigationEnabled = false;
+    const pageStepIndexes: Record<TourTab, number> = {
+      painel: 1,
+      entries: 6,
+      wallets: 8,
+      buckets: 10,
+      numbers: 12,
+      goals: 14,
+      fiscal: 16,
+      settings: 18,
+    };
 
     const getMenuElement = (tab: TourTab): HTMLElement | undefined => {
       const elements = Array.from(
@@ -68,11 +79,13 @@ export function startSpotlightTour(options?: {
       if (!(target instanceof Element)) return;
       const menuButton = target.closest<HTMLElement>('[data-tour-tab]');
       const tab = menuButton?.dataset.tourTab as TourTab | undefined;
-      if (!tab || tab !== currentMenuTab) return;
+      if (!tab || !menuNavigationEnabled) return;
 
-      // O próprio clique do menu altera a tela no React. Avança somente depois
-      // dessa atualização para que o destaque acompanhe a seção realmente aberta.
-      window.setTimeout(() => tour.moveNext(), 260);
+      // Permite escolher qualquer área diretamente pelo menu. A etapa é
+      // sincronizada com a tela escolhida depois da atualização do React.
+      currentMenuTab = tab;
+      options?.onNavigateTab?.(tab);
+      window.setTimeout(() => tour.moveTo(pageStepIndexes[tab]), 260);
     };
 
     const menuStep = (tab: TourTab, title: string, description: string, previousTab?: TourTab): DriveStep => ({
@@ -83,8 +96,10 @@ export function startSpotlightTour(options?: {
         side: 'right',
         align: 'start',
       },
+      allowPageInteraction: true,
       onHighlighted: () => {
         currentMenuTab = tab;
+        menuNavigationEnabled = true;
       },
       onNextClick: () => navigateAndAdvance(tab),
       ...(previousTab
@@ -101,6 +116,9 @@ export function startSpotlightTour(options?: {
     ): DriveStep => ({
       element: `[data-tour="view-${tab}"]`,
       waitForElement: 3000,
+      onHighlighted: () => {
+        menuNavigationEnabled = false;
+      },
       popover: {
         title,
         description,
@@ -113,11 +131,21 @@ export function startSpotlightTour(options?: {
 
     const candidateSteps: DriveStep[] = [
       {
-        element: '[data-tour="sidebar-nav"]',
+        element: () => {
+          const menus = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-tour="sidebar-nav"]')
+          );
+          return menus.find((menu) => menu.getClientRects().length > 0) ?? menus[0]!;
+        },
+        allowPageInteraction: true,
+        onHighlighted: () => {
+          menuNavigationEnabled = true;
+          currentMenuTab = null;
+        },
         popover: {
           title: 'Navegação do BitCofre',
           description:
-            'Este é o menu principal. Você pode tocar diretamente em cada item para navegar; o tour acompanhará a tela selecionada. No celular, abra o menu sempre que a etapa solicitar.',
+            'Escolha qualquer área diretamente neste menu. O tour acompanhará a tela que você abrir. No celular, o menu lateral também permanece navegável durante esta etapa.',
           side: 'right',
           align: 'start',
         },
