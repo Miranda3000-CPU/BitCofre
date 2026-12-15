@@ -199,7 +199,7 @@ export function App() {
     try {
       const seen = localStorage.getItem(STORAGE_TOUR_SEEN_KEY);
       if (!seen) {
-        startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel') });
+        startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } });
       }
     } catch {
       // ignore
@@ -800,7 +800,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel') })}
+              onClick={() => startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } })}
               title="Iniciar tour guiado"
               aria-label="Iniciar tour guiado"
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white dark:bg-[#111928] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-[#f59e0b] transition-colors cursor-pointer"
@@ -829,6 +829,7 @@ export function App() {
           )}
 
           {activeTab === 'entries' && (
+            <section data-tour="view-entries">
             <AportesView
               entries={workspace.entries}
               dcaPlan={workspace.dcaPlan}
@@ -847,9 +848,11 @@ export function App() {
               onOpenImportCsv={() => setCsvModalOpen(true)}
               onExecuteMonthlyPlanNow={handleExecuteMonthlyPlanNow}
             />
+            </section>
           )}
 
           {activeTab === 'wallets' && (
+            <section data-tour="view-wallets">
             <CarteirasView
               wallets={workspace.wallets}
               entries={workspace.entries}
@@ -872,9 +875,11 @@ export function App() {
               onSyncAllWallets={() => void handleSyncAllWallets()}
               onBringMissingReceives={(wId, txs) => void handleBringMissingReceives(wId, txs)}
             />
+            </section>
           )}
 
           {activeTab === 'buckets' && (
+            <section data-tour="view-buckets">
             <ColchaoBaldesView
               engine={engine}
               quote={quote}
@@ -890,13 +895,17 @@ export function App() {
                 handleUpdateSettings({ ...workspace.settings, customAthBrl: ath })
               }
             />
+            </section>
           )}
 
           {activeTab === 'numbers' && (
+            <section data-tour="view-numbers">
             <NumerosView engine={engine} settings={workspace.settings} hideValues={hideValues} />
+            </section>
           )}
 
           {activeTab === 'goals' && (
+            <section data-tour="view-goals">
             <MetasView
               goals={workspace.goals}
               engine={engine}
@@ -907,9 +916,11 @@ export function App() {
               onSetPrimaryGoal={handleSetPrimaryGoal}
               onDeleteGoal={handleDeleteGoal}
             />
+            </section>
           )}
 
           {activeTab === 'fiscal' && (
+            <section data-tour="view-fiscal">
             <FiscalBrazilView
               engine={engine}
               hideValues={hideValues}
@@ -918,18 +929,21 @@ export function App() {
                 setEntryModalOpen(true);
               }}
             />
+            </section>
           )}
 
           {activeTab === 'settings' && (
+            <section data-tour="view-settings">
             <AjustesView
               workspace={workspace}
               onUpdateSettings={handleUpdateSettings}
               onRestoreWorkspace={handleRestoreWorkspace}
               onClearAllData={handleClearAllData}
               onRestartTour={() =>
-                startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel') })
+                startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } })
               }
             />
+            </section>
           )}
         </main>
 
