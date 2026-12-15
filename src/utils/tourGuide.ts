@@ -1,7 +1,7 @@
 import { driver, DriveStep } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
-export const STORAGE_TOUR_SEEN_KEY = 'bitcofre_tour_seen_v1';
+export const STORAGE_TOUR_SEEN_KEY = 'bitcofre_tour_seen_v2';
 
 type TourTab =
   | 'painel'
@@ -88,6 +88,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-entries"]',
+        waitForElement: 3000,
         popover: {
           title: 'Aportes e plano DCA',
           description:
@@ -100,6 +101,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-wallets"]',
+        waitForElement: 3000,
         popover: {
           title: 'Carteiras somente leitura',
           description:
@@ -112,6 +114,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-buckets"]',
+        waitForElement: 3000,
         popover: {
           title: 'Colchão de liquidez e baldes',
           description:
@@ -124,6 +127,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-numbers"]',
+        waitForElement: 3000,
         popover: {
           title: 'Números e desempenho',
           description:
@@ -136,6 +140,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-goals"]',
+        waitForElement: 3000,
         popover: {
           title: 'Metas em Bitcoin',
           description:
@@ -148,6 +153,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-fiscal"]',
+        waitForElement: 3000,
         popover: {
           title: 'Organização fiscal brasileira',
           description:
@@ -160,6 +166,7 @@ export function startSpotlightTour(options?: {
       },
       {
         element: '[data-tour="view-settings"]',
+        waitForElement: 3000,
         popover: {
           title: 'Ajustes, backup e privacidade',
           description:
