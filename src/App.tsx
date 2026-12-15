@@ -132,6 +132,7 @@ export function App() {
         setActiveTab(tab);
         setMobileMenuOpen(false);
       },
+      onOpenMenu: () => setMobileMenuOpen(true),
       onFinish: () => setMobileMenuOpen(false),
     });
   }, []);
@@ -628,6 +629,7 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
+                data-tour-tab={item.id}
                 onClick={() => {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
