@@ -146,4 +146,43 @@ describe('runBitcoinEngine', () => {
     expect(may?.foreignTaxEstimatedBrl).toBe(1500);
     expect(may?.darf4600DueBrl).toBe(0);
   });
+
+  it('usa série diária oficial do CDI (BCB SGS 12) quando cdiHistory é informado', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+
+    const entries: BitcoinEntry[] = [
+      {
+        id: 'buy-cdi',
+        date: twoDaysAgo,
+        type: 'compra',
+        brlTotal: 10000,
+        btcQty: 0.02,
+        unitPriceBrl: 500000,
+        unitPriceUsd: 100000,
+        usdBrlAtDate: 5,
+        source: 'manual',
+        venue: 'br_exchange',
+      },
+    ];
+
+    const withDailyCdi = runBitcoinEngine({
+      entries,
+      quote: DEFAULT_MARKET_QUOTE,
+      history: [],
+      cdiHistory: [
+        { date: twoDaysAgo, dailyRatePct: 0.05 },
+        { date: yesterday, dailyRatePct: 1.0 },
+        { date: today, dailyRatePct: 1.0 },
+      ],
+      wallets: [],
+      cushionMovements: [],
+      buckets: DEFAULT_BUCKETS,
+      settings: { ...DEFAULT_SETTINGS, annualCdiPercent: 0 },
+    });
+
+    // 10000 * 1.01 * 1.01 = 10201
+    expect(withDailyCdi.cdiEquivalentBrl).toBeCloseTo(10201, 2);
+  });
 });

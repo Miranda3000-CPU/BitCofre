@@ -140,7 +140,10 @@ export function FiscalBrazilView({ engine, hideValues, onOpenNewEntry }: FiscalB
       </div>
 
       {/* Monthly Thermometers: Current Month DeCripto + DARF 4600 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div
+        data-tour="fiscal-thermometers"
+        className="scroll-mt-20 grid grid-cols-1 lg:grid-cols-2 gap-4 rounded-2xl"
+      >
         <Card className="p-5 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>

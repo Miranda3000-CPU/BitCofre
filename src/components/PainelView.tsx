@@ -10,11 +10,12 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, RefreshCw, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
-import { BitcoinEngineResult, BitcoinGoal, MarketQuote } from '../types/bitcoin';
+import { BitcoinEngineResult, BitcoinGoal, MarketQuote, StackrSettings } from '../types/bitcoin';
 import {
   formatBrl,
   formatBrlCompact,
   formatBtc,
+  formatPercent,
   formatPercentSigned,
   formatSats,
   formatUsd,
@@ -28,6 +29,7 @@ type RangeFilter = '1A' | '2A' | '4A' | 'Tudo';
 interface PainelViewProps {
   engine: BitcoinEngineResult;
   quote: MarketQuote;
+  settings?: StackrSettings;
   primaryGoal: BitcoinGoal | undefined;
   hideValues: boolean;
   isRefreshingQuote: boolean;
@@ -39,6 +41,7 @@ interface PainelViewProps {
 export function PainelView({
   engine,
   quote,
+  settings,
   primaryGoal,
   hideValues,
   isRefreshingQuote,
@@ -78,7 +81,7 @@ export function PainelView({
       {/* Hero Card */}
       <div
         data-tour="painel-hero"
-        className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101726] p-6 sm:p-7"
+        className="scroll-mt-20 relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101726] p-6 sm:p-7"
       >
         <div
           aria-hidden="true"
@@ -187,6 +190,7 @@ export function PainelView({
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
               {formatUsd(quote.btcUsd, 0)} × dólar {quote.usdBrl.toFixed(4).replace('.', ',')}
+              {quote.usdBrlSource ? ` (${quote.usdBrlSource})` : ''}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-500 font-mono-tabular">
               {quote.source} · atualizado às {updatedTimeStr}
@@ -251,7 +255,8 @@ export function PainelView({
 
         <Card className="p-5">
           <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-500 dark:text-slate-400">
-            Vs. CDI
+            Vs. CDI (
+            {formatPercent(settings?.annualCdiPercent ?? quote.cdiAnnualPercent ?? 13.65, 2)})
           </p>
           <p
             className={`mt-2 font-display font-bold text-2xl font-mono-tabular ${
@@ -266,7 +271,8 @@ export function PainelView({
             {formatBrlCompact(engine.vsCdiDiffBrl, hideValues)}
           </p>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
-            no CDI: {formatBrlCompact(engine.cdiEquivalentBrl, hideValues)}
+            no CDI ({settings?.cdiSourceLabel || quote.cdiSource || 'BCB'}):{' '}
+            {formatBrlCompact(engine.cdiEquivalentBrl, hideValues)}
           </p>
         </Card>
       </div>

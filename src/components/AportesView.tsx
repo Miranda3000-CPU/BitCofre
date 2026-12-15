@@ -133,7 +133,7 @@ export function AportesView({
       </div>
 
       {/* Monthly DCA Plan Banner */}
-      <Card className="p-4 sm:px-5 sm:py-4 no-print">
+      <Card data-tour="entries-plan" className="scroll-mt-20 p-4 sm:px-5 sm:py-4 no-print">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-[#f7931a]/12 border border-[#f7931a]/25 flex items-center justify-center shrink-0">

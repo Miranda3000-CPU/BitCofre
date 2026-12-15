@@ -22,6 +22,7 @@ import {
   BitcoinWallet,
   BucketTier,
   DcaPlan,
+  HistoricalCdiPoint,
   HistoricalPricePoint,
   MarketQuote,
   OnChainTxRecord,
@@ -33,6 +34,7 @@ import { formatBrlCompact } from './utils/bitcoinFormatters';
 import {
   fetchBitcoinHistoricalChart,
   fetchBtcPriceForDate,
+  fetchHistoricalCdiSeries,
   fetchLiveBitcoinQuote,
 } from './utils/bitcoinPriceService';
 import { classifyBitcoinDescriptor, syncBitcoinWalletOnChain } from './utils/bitcoinWallet';
@@ -44,7 +46,8 @@ import {
   saveStoredQuote,
   saveWorkspaceState,
 } from './utils/stackrStorage';
-import { STORAGE_TOUR_SEEN_KEY, startSpotlightTour } from './utils/tourGuide';
+import { STORAGE_TOUR_SEEN_KEY, TAB_FIRST_STEP_INDEX, TourTab } from './constants/tourSteps';
+import { BitCofreTour } from './components/BitCofreTour';
 import { AjustesView } from './components/AjustesView';
 import { AportesView } from './components/AportesView';
 import { CarteirasView } from './components/CarteirasView';
@@ -105,6 +108,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<StackrWorkspaceState>(() => loadWorkspaceState());
   const [quote, setQuote] = useState<MarketQuote>(() => loadStoredQuote());
   const [history, setHistory] = useState<HistoricalPricePoint[]>([]);
+  const [cdiHistory, setCdiHistory] = useState<HistoricalCdiPoint[]>([]);
   const [activeTab, setActiveTab] = useState<BitCofreTab>('painel');
   const [hideValues, setHideValues] = useState<boolean>(() => loadPrivacyMode());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -112,6 +116,8 @@ export function App() {
   const [isRefreshingQuote, setIsRefreshingQuote] = useState(false);
   const [syncingWalletIds, setSyncingWalletIds] = useState<Record<string, boolean>>({});
   const [isImportingPending, setIsImportingPending] = useState(false);
+  const [tourRun, setTourRun] = useState(false);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
 
   // Modals
   const [entryModalOpen, setEntryModalOpen] = useState(false);
@@ -124,16 +130,32 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const alertsRef = useRef<HTMLDivElement>(null);
 
+  const stopTour = useCallback(() => {
+    setTourRun(false);
+  }, []);
+
   const startTour = useCallback(() => {
-    setMobileMenuOpen(true);
-    startSpotlightTour({
-      onEnsurePainel: () => setActiveTab('painel'),
-      onNavigateTab: (tab) => {
-        setActiveTab(tab);
-        setMobileMenuOpen(false);
-      },
-      onOpenMenu: () => setMobileMenuOpen(true),
-      onFinish: () => setMobileMenuOpen(false),
+    setAlertsOpen(false);
+    setActiveTab('painel');
+    const desktop = window.matchMedia('(min-width: 1024px)').matches;
+    setMobileMenuOpen(!desktop);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setTourStepIndex(0);
+        setTourRun(true);
+      });
+    });
+  }, []);
+
+  const jumpToTourTab = useCallback((tab: TourTab) => {
+    const nextIdx = TAB_FIRST_STEP_INDEX[tab];
+    if (typeof nextIdx !== 'number' || nextIdx < 0) return;
+    setMobileMenuOpen(false);
+    setActiveTab(tab);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setTourStepIndex(nextIdx);
+      });
     });
   }, []);
 
@@ -164,6 +186,30 @@ export function App() {
     return () => window.removeEventListener('mousedown', handleClick);
   }, [alertsOpen]);
 
+  const applySyncedRatesToSettings = useCallback((nextQuote: MarketQuote) => {
+    if (typeof nextQuote.cdiAnnualPercent !== 'number' || nextQuote.cdiAnnualPercent <= 0) {
+      return;
+    }
+    setWorkspace((prev) => {
+      if (prev.settings.autoSyncCdi === false) return prev;
+      const nextSource = nextQuote.cdiSource || prev.settings.cdiSourceLabel || 'BCB / BrasilAPI';
+      if (
+        prev.settings.annualCdiPercent === nextQuote.cdiAnnualPercent &&
+        prev.settings.cdiSourceLabel === nextSource
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          annualCdiPercent: nextQuote.cdiAnnualPercent!,
+          cdiSourceLabel: nextSource,
+        },
+      };
+    });
+  }, []);
+
   const refreshQuote = useCallback(
     async (silent = false) => {
       setIsRefreshingQuote(true);
@@ -171,8 +217,12 @@ export function App() {
         const nextQuote = await fetchLiveBitcoinQuote(quote);
         setQuote(nextQuote);
         saveStoredQuote(nextQuote);
+        applySyncedRatesToSettings(nextQuote);
         if (!silent) {
-          pushToast(`Cotação atualizada: ${formatBrlCompact(nextQuote.btcBrl)}`, 'success');
+          pushToast(
+            `Cotações sincronizadas: BTC ${formatBrlCompact(nextQuote.btcBrl)} · USD ${nextQuote.usdBrl.toFixed(2).replace('.', ',')}`,
+            'success'
+          );
         }
       } catch (err) {
         if (!silent) {
@@ -185,7 +235,7 @@ export function App() {
         setIsRefreshingQuote(false);
       }
     },
-    [quote, pushToast]
+    [quote, pushToast, applySyncedRatesToSettings]
   );
 
   useEffect(() => {
@@ -195,6 +245,7 @@ export function App() {
         if (!active) return;
         setQuote(nextQuote);
         saveStoredQuote(nextQuote);
+        applySyncedRatesToSettings(nextQuote);
       })
       .catch(() => {
         // fallback quote already loaded
@@ -208,16 +259,63 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const earliestEntryDate = useMemo(() => {
+    if (workspace.entries.length === 0) return null;
+    let earliest = workspace.entries[0].date.slice(0, 10);
+    for (const entry of workspace.entries) {
+      const d = entry.date.slice(0, 10);
+      if (d && d < earliest) earliest = d;
+    }
+    return earliest;
+  }, [workspace.entries]);
+
   useEffect(() => {
+    if (!earliestEntryDate) {
+      return;
+    }
+    let active = true;
+    fetchHistoricalCdiSeries(earliestEntryDate)
+      .then((pts) => {
+        if (active && pts.length > 0) {
+          setCdiHistory(pts);
+        }
+      })
+      .catch(() => {
+        // fallback to annualCdiPercent when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [earliestEntryDate]);
+
+  useEffect(() => {
+    let timerId: number | undefined;
     try {
       const seen = localStorage.getItem(STORAGE_TOUR_SEEN_KEY);
       if (!seen) {
-        startTour();
+        timerId = window.setTimeout(() => {
+          startTour();
+        }, 120);
       }
     } catch {
       // ignore
     }
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [startTour]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const handleResize = () => {
+      if (media.matches) setMobileMenuOpen(false);
+    };
+    media.addEventListener('change', handleResize);
+    return () => media.removeEventListener('change', handleResize);
   }, []);
+
+  const hasAnyModalOpen = entryModalOpen || planModalOpen || csvModalOpen || walletModalOpen;
+  const effectiveTourRun = tourRun && !hasAnyModalOpen;
 
   const engine = useMemo(
     () =>
@@ -225,12 +323,13 @@ export function App() {
         entries: workspace.entries,
         quote,
         history,
+        cdiHistory: earliestEntryDate ? cdiHistory : [],
         wallets: workspace.wallets,
         cushionMovements: workspace.cushionMovements,
         buckets: workspace.buckets,
         settings: workspace.settings,
       }),
-    [workspace, quote, history]
+    [workspace, quote, history, earliestEntryDate, cdiHistory]
   );
 
   const primaryGoal = useMemo(
@@ -594,7 +693,7 @@ export function App() {
 
   const fiscalAlertsCount = engine.activeAlerts.filter((a) => a.kind === 'fiscal').length;
 
-  const navContent = (
+  const renderNavContent = (variant: 'desktop' | 'mobile') => (
     <div className="flex flex-col h-full justify-between px-3 py-5">
       <div className="space-y-6">
         {/* Brand Logo */}
@@ -615,7 +714,10 @@ export function App() {
         </div>
 
         {/* Navigation Links */}
-        <nav data-tour="sidebar-nav" className="space-y-1">
+        <nav
+          data-tour={variant === 'desktop' ? 'desktop-sidebar-nav' : 'mobile-drawer-nav'}
+          className="space-y-1"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -633,6 +735,9 @@ export function App() {
                 onClick={() => {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
+                  if (tourRun) {
+                    jumpToTourTab(item.id);
+                  }
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                   isActive
@@ -666,6 +771,9 @@ export function App() {
         onClick={() => {
           setActiveTab('settings');
           setMobileMenuOpen(false);
+          if (tourRun) {
+            jumpToTourTab('settings');
+          }
         }}
         className="text-left rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#101726] p-3.5 hover:border-[#f59e0b]/40 transition-colors cursor-pointer"
       >
@@ -683,12 +791,12 @@ export function App() {
     <div className="min-h-screen bg-[#f6f8fb] dark:bg-[#080c14] text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-[252px] shrink-0 border-r border-slate-200 dark:border-white/[0.07] bg-white dark:bg-[#0b101b] sticky top-0 h-screen no-print">
-        {navContent}
+        {renderNavContent('desktop')}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+        <div className="bitcofre-mobile-drawer fixed inset-0 z-50 lg:hidden flex no-print">
           <div
             className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
@@ -702,7 +810,7 @@ export function App() {
             >
               <X className="w-4 h-4" />
             </button>
-            {navContent}
+            {renderNavContent('mobile')}
           </aside>
         </div>
       )}
@@ -711,16 +819,17 @@ export function App() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Header Bar */}
         <header className="h-16 px-4 sm:px-8 border-b border-slate-200 dark:border-white/[0.06] bg-[#f6f8fb]/90 dark:bg-[#080c14]/90 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between gap-4 no-print">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
+              data-tour="mobile-nav-btn"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir navegação"
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/[0.06]"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/[0.06] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="font-display font-bold text-lg sm:text-xl text-slate-900 dark:text-white">
+            <h1 className="font-display font-bold text-base sm:text-xl text-slate-900 dark:text-white truncate">
               {TAB_TITLES[activeTab]}
             </h1>
           </div>
@@ -830,6 +939,7 @@ export function App() {
             <PainelView
               engine={engine}
               quote={quote}
+              settings={workspace.settings}
               primaryGoal={primaryGoal}
               hideValues={hideValues}
               isRefreshingQuote={isRefreshingQuote}
@@ -950,12 +1060,13 @@ export function App() {
             <section data-tour="view-settings">
               <AjustesView
                 workspace={workspace}
+                quote={quote}
+                isRefreshingQuote={isRefreshingQuote}
+                onRefreshRates={() => void refreshQuote(false)}
                 onUpdateSettings={handleUpdateSettings}
                 onRestoreWorkspace={handleRestoreWorkspace}
                 onClearAllData={handleClearAllData}
-                onRestartTour={() =>
-                  startTour()
-                }
+                onRestartTour={() => startTour()}
               />
             </section>
           )}
@@ -1012,6 +1123,16 @@ export function App() {
         }}
         editingWallet={editingWallet}
         onSave={handleSaveWallet}
+      />
+
+      {/* Interactive Guided Tour (Mobile & Desktop Synchronized) */}
+      <BitCofreTour
+        run={effectiveTourRun}
+        stepIndex={tourStepIndex}
+        onStepIndexChange={setTourStepIndex}
+        onStopTour={stopTour}
+        onSelectTab={setActiveTab}
+        onOpenMobileMenu={setMobileMenuOpen}
       />
 
       {/* Toast Notifications */}

@@ -55,7 +55,10 @@ export function CarteirasView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div
+        data-tour="wallets-header"
+        className="scroll-mt-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl"
+      >
         <div>
           <p className="text-sm sm:text-base font-medium text-slate-600 dark:text-slate-300 font-mono-tabular">
             Saldo total on-chain:{' '}

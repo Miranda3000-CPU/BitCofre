@@ -37,6 +37,7 @@ function EntryModalForm({ onClose, editingEntry, quote, onSave }: Omit<EntryModa
   const [platform, setPlatform] = useState(editingEntry?.platform || '');
   const [notes, setNotes] = useState(editingEntry?.notes || '');
   const [fetchingPrice, setFetchingPrice] = useState(false);
+  const [histSourceNote, setHistSourceNote] = useState('');
   const [error, setError] = useState('');
 
   const recalcFromBrlAndPrice = (nextBrl: string, nextPrice: string) => {
@@ -59,10 +60,14 @@ function EntryModalForm({ onClose, editingEntry, quote, onSave }: Omit<EntryModa
   const handleFetchHistoricalQuote = async () => {
     setFetchingPrice(true);
     setError('');
+    setHistSourceNote('');
     try {
       const res = await fetchBtcPriceForDate(date, quote);
       setUnitPriceBrl(String(res.btcBrl));
       setUsdBrlAtDate(String(res.usdBrl));
+      setHistSourceNote(
+        `USD/BRL na data: R$ ${res.usdBrl.toFixed(4).replace('.', ',')} (${res.usdBrlSource || 'PTAX BCB'})`
+      );
       recalcFromBrlAndPrice(brlTotal, String(res.btcBrl));
     } catch {
       setError('Não foi possível consultar a cotação dessa data. Informe o preço manualmente.');
@@ -190,6 +195,11 @@ function EntryModalForm({ onClose, editingEntry, quote, onSave }: Omit<EntryModa
             className="w-full h-10 px-3 rounded-lg bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-white/[0.1] text-sm text-slate-900 dark:text-white font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#f59e0b]"
             required
           />
+          {histSourceNote && (
+            <p className="mt-1 text-[11px] font-mono-tabular text-emerald-600 dark:text-emerald-400">
+              {histSourceNote}
+            </p>
+          )}
         </div>
       </div>
 

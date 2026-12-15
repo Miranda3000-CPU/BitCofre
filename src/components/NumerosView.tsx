@@ -23,7 +23,10 @@ export function NumerosView({ engine, settings, hideValues }: NumerosViewProps) 
   return (
     <div className="space-y-5">
       {/* Top 4 Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div
+        data-tour="numbers-summary"
+        className="scroll-mt-20 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 rounded-2xl"
+      >
         <Card className="p-5">
           <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-500 dark:text-slate-400">
             Retorno anualizado
@@ -40,7 +43,8 @@ export function NumerosView({ engine, settings, hideValues }: NumerosViewProps) 
             {engine.buysCount > 0 ? `${formatPercentSigned(engine.annualizedReturnPct)} a.a.` : '—'}
           </p>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
-            CDI referência: {formatPercent(settings.annualCdiPercent, 2)} a.a.
+            CDI ({settings.cdiSourceLabel || 'BCB'}): {formatPercent(settings.annualCdiPercent, 2)}{' '}
+            a.a.
           </p>
         </Card>
 
@@ -73,7 +77,8 @@ export function NumerosView({ engine, settings, hideValues }: NumerosViewProps) 
             {formatBrlCompact(engine.vsCdiDiffBrl, hideValues)}
           </p>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
-            Acumulado no CDI: {formatBrlCompact(engine.cdiEquivalentBrl, hideValues)}
+            Acumulado no CDI ({settings.cdiSourceLabel || 'BCB'}):{' '}
+            {formatBrlCompact(engine.cdiEquivalentBrl, hideValues)}
           </p>
         </Card>
 

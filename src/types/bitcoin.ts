@@ -85,8 +85,13 @@ export interface MarketQuote {
   btcBrl: number;
   btcUsd: number;
   usdBrl: number;
+  usdBrlSource?: string;
   athUsd: number;
   athBrl: number;
+  cdiAnnualPercent?: number;
+  selicAnnualPercent?: number;
+  ipcaAnnualPercent?: number;
+  cdiSource?: string;
   source: string;
   updatedAt: string;
 }
@@ -97,8 +102,15 @@ export interface HistoricalPricePoint {
   btcUsd: number;
 }
 
+export interface HistoricalCdiPoint {
+  date: string; // YYYY-MM-DD
+  dailyRatePct: number; // % a.d. (BCB SGS Série 12)
+}
+
 export interface StackrSettings {
   annualCdiPercent: number;
+  autoSyncCdi?: boolean;
+  cdiSourceLabel?: string;
   customAthBrl: number | null;
   alertsEnabled: boolean;
 }

@@ -1,7 +1,16 @@
 import React, { useRef, useState } from 'react';
 import * as Switch from '@radix-ui/react-switch';
-import { Download, HardDrive, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { StackrSettings, StackrWorkspaceState } from '../types/bitcoin';
+import {
+  Download,
+  HardDrive,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { MarketQuote, StackrSettings, StackrWorkspaceState } from '../types/bitcoin';
+import { formatPercent } from '../utils/bitcoinFormatters';
 import { exportWorkspaceJsonFile, parseWorkspaceJsonFile } from '../utils/stackrStorage';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -9,6 +18,9 @@ import { Dialog } from './ui/Dialog';
 
 interface AjustesViewProps {
   workspace: StackrWorkspaceState;
+  quote?: MarketQuote;
+  isRefreshingQuote?: boolean;
+  onRefreshRates?: () => void;
   onUpdateSettings: (next: StackrSettings) => void;
   onRestoreWorkspace: (next: StackrWorkspaceState) => void;
   onClearAllData: () => void;
@@ -17,26 +29,36 @@ interface AjustesViewProps {
 
 export function AjustesView({
   workspace,
+  quote,
+  isRefreshingQuote = false,
+  onRefreshRates,
   onUpdateSettings,
   onRestoreWorkspace,
   onClearAllData,
   onRestartTour,
 }: AjustesViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [cdiInput, setCdiInput] = useState(String(workspace.settings.annualCdiPercent));
+  const [cdiDraft, setCdiDraft] = useState<string | null>(null);
   const [athInput, setAthInput] = useState(
     workspace.settings.customAthBrl ? String(workspace.settings.customAthBrl) : ''
   );
   const [importError, setImportError] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  const cdiInput = cdiDraft ?? String(workspace.settings.annualCdiPercent);
+  const autoSyncCdi = workspace.settings.autoSyncCdi !== false;
+
   const handleSaveParams = (e: React.FormEvent) => {
     e.preventDefault();
-    const cdi = Math.max(0, Number(cdiInput.replace(',', '.')) || 11.25);
+    const cdi = Math.max(0, Number(cdiInput.replace(',', '.')) || 13.65);
     const athVal = Number(athInput.replace(',', '.'));
+    const cdiChangedManually =
+      Math.abs(Number(cdi.toFixed(2)) - workspace.settings.annualCdiPercent) > 0.001;
+    setCdiDraft(null);
     onUpdateSettings({
       ...workspace.settings,
       annualCdiPercent: Number(cdi.toFixed(2)),
+      cdiSourceLabel: cdiChangedManually ? 'Manual' : workspace.settings.cdiSourceLabel,
       customAthBrl: Number.isFinite(athVal) && athVal > 0 ? Math.round(athVal) : null,
     });
   };
@@ -55,7 +77,7 @@ export function AjustesView({
 
   return (
     <div className="space-y-5 max-w-4xl">
-      <Card className="p-6 space-y-4">
+      <Card data-tour="settings-backup" className="scroll-mt-20 p-6 space-y-4">
         <div className="flex items-start gap-3.5">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
             <HardDrive className="w-5 h-5 text-emerald-500" />
@@ -106,9 +128,80 @@ export function AjustesView({
 
       <Card className="p-6">
         <form onSubmit={handleSaveParams} className="space-y-4">
-          <h2 className="font-display font-semibold text-base text-slate-900 dark:text-white">
-            Parâmetros de cálculo e alertas
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display font-semibold text-base text-slate-900 dark:text-white">
+                Parâmetros de cálculo e fontes de mercado
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Consulta oficial do Banco Central (PTAX / CDI / Selic), BrasilAPI, CoinGecko,
+                Coinbase e Mempool.space.
+              </p>
+            </div>
+            {onRefreshRates && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={onRefreshRates}
+                disabled={isRefreshingQuote}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingQuote ? 'animate-spin' : ''}`} />
+                Sincronizar BCB / PTAX
+              </Button>
+            )}
+          </div>
+
+          {quote && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-white/[0.06] text-xs font-mono-tabular">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  PTAX USD/BRL
+                </p>
+                <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                  R$ {quote.usdBrl.toFixed(4).replace('.', ',')}
+                </p>
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                  {quote.usdBrlSource || 'PTAX BCB'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  CDI anual
+                </p>
+                <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                  {quote.cdiAnnualPercent
+                    ? `${formatPercent(quote.cdiAnnualPercent, 2)} a.a.`
+                    : '—'}
+                </p>
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                  {quote.cdiSource || workspace.settings.cdiSourceLabel || 'BCB SGS 4389'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Meta Selic
+                </p>
+                <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                  {quote.selicAnnualPercent
+                    ? `${formatPercent(quote.selicAnnualPercent, 2)} a.a.`
+                    : '—'}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">BCB SGS 432</p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  IPCA 12m
+                </p>
+                <p className="mt-0.5 font-semibold text-slate-900 dark:text-white">
+                  {quote.ipcaAnnualPercent
+                    ? `${formatPercent(quote.ipcaAnnualPercent, 2)} a.a.`
+                    : '—'}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">BrasilAPI</p>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -120,7 +213,7 @@ export function AjustesView({
                 step="0.01"
                 min="0"
                 value={cdiInput}
-                onChange={(e) => setCdiInput(e.target.value)}
+                onChange={(e) => setCdiDraft(e.target.value)}
                 className="w-full h-10 px-3 rounded-lg bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-white/[0.1] text-sm font-mono-tabular text-slate-900 dark:text-white"
               />
             </div>
@@ -141,23 +234,52 @@ export function AjustesView({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
+          <div className="flex flex-col gap-3 pt-1">
             <label className="inline-flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <Switch.Root
-                checked={workspace.settings.alertsEnabled}
-                onCheckedChange={(checked) =>
-                  onUpdateSettings({ ...workspace.settings, alertsEnabled: checked })
-                }
-                className="w-9 h-5 rounded-full relative transition-colors bg-slate-300 dark:bg-white/[0.15] data-[state=checked]:bg-[#f59e0b] cursor-pointer"
+                checked={autoSyncCdi}
+                onCheckedChange={(checked) => {
+                  setCdiDraft(null);
+                  onUpdateSettings({
+                    ...workspace.settings,
+                    autoSyncCdi: checked,
+                    annualCdiPercent:
+                      checked && quote?.cdiAnnualPercent
+                        ? quote.cdiAnnualPercent
+                        : workspace.settings.annualCdiPercent,
+                    cdiSourceLabel:
+                      checked && quote?.cdiSource
+                        ? quote.cdiSource
+                        : checked
+                          ? workspace.settings.cdiSourceLabel
+                          : 'Manual',
+                  });
+                }}
+                className="w-9 h-5 rounded-full relative transition-colors bg-slate-300 dark:bg-white/[0.15] data-[state=checked]:bg-emerald-500 cursor-pointer"
               >
                 <Switch.Thumb className="block w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-150 translate-x-0.5 data-[state=checked]:translate-x-[18px]" />
               </Switch.Root>
-              Ativar alertas de baldes e obrigações fiscais no sino
+              Sincronizar CDI diário e anual automaticamente com o Banco Central (BCB / BrasilAPI)
             </label>
 
-            <Button type="submit" size="sm">
-              Salvar parâmetros
-            </Button>
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <label className="inline-flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <Switch.Root
+                  checked={workspace.settings.alertsEnabled}
+                  onCheckedChange={(checked) =>
+                    onUpdateSettings({ ...workspace.settings, alertsEnabled: checked })
+                  }
+                  className="w-9 h-5 rounded-full relative transition-colors bg-slate-300 dark:bg-white/[0.15] data-[state=checked]:bg-[#f59e0b] cursor-pointer"
+                >
+                  <Switch.Thumb className="block w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-150 translate-x-0.5 data-[state=checked]:translate-x-[18px]" />
+                </Switch.Root>
+                Ativar alertas de baldes e obrigações fiscais no sino
+              </label>
+
+              <Button type="submit" size="sm">
+                Salvar parâmetros
+              </Button>
+            </div>
           </div>
         </form>
       </Card>

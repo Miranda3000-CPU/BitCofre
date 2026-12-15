@@ -84,7 +84,10 @@ export function MetasView({
     <div className="space-y-5">
       {/* Primary Goal Hero Card */}
       {primaryGoal && primaryStats && (
-        <div className="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101726] p-6 sm:p-8">
+        <div
+          data-tour="goals-summary"
+          className="scroll-mt-20 relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#101726] p-6 sm:p-8"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 hidden dark:block"

@@ -7,6 +7,7 @@ import {
   BucketTier,
   DcaConsistencyYear,
   EvolutionPoint,
+  HistoricalCdiPoint,
   HistoricalPricePoint,
   LiquidityMovement,
   MarketQuote,
@@ -22,6 +23,96 @@ function daysBetween(startIso: string, endIso: string): number {
   const e = Date.parse(`${endIso.slice(0, 10)}T00:00:00Z`);
   if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return 0;
   return (e - s) / 86_400_000;
+}
+
+interface CdiCumulativeTable {
+  dates: string[];
+  cumFactors: number[];
+  firstDate: string;
+  lastDate: string;
+}
+
+function buildCdiCumulativeTable(cdiHistory?: HistoricalCdiPoint[]): CdiCumulativeTable | null {
+  if (!cdiHistory || cdiHistory.length === 0) return null;
+  const sortedCdi = [...cdiHistory]
+    .filter((pt) => pt.date && Number.isFinite(pt.dailyRatePct) && pt.dailyRatePct >= 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (sortedCdi.length === 0) return null;
+
+  const dates: string[] = [];
+  const cumFactors: number[] = [];
+  let running = 1;
+  for (const pt of sortedCdi) {
+    running *= 1 + pt.dailyRatePct / 100;
+    dates.push(pt.date.slice(0, 10));
+    cumFactors.push(running);
+  }
+  return {
+    dates,
+    cumFactors,
+    firstDate: dates[0],
+    lastDate: dates[dates.length - 1],
+  };
+}
+
+function findCumFactorAtOrBefore(table: CdiCumulativeTable, isoDate: string): number {
+  const target = isoDate.slice(0, 10);
+  if (target < table.firstDate) return 1;
+  if (target >= table.lastDate) return table.cumFactors[table.cumFactors.length - 1];
+  let lo = 0;
+  let hi = table.dates.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (table.dates[mid] <= target) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans >= 0 ? table.cumFactors[ans] : 1;
+}
+
+function calcCdiCompoundingFactor(
+  startIso: string,
+  endIso: string,
+  annualRate: number,
+  cdiTable: CdiCumulativeTable | null
+): number {
+  const s = startIso.slice(0, 10);
+  const e = endIso.slice(0, 10);
+  if (e <= s) return 1;
+
+  if (!cdiTable) {
+    return Math.pow(1 + annualRate, daysBetween(s, e) / 365);
+  }
+
+  let factor = 1;
+  // Uncovered span before BCB daily series starts
+  if (s < cdiTable.firstDate) {
+    const preEnd = e < cdiTable.firstDate ? e : cdiTable.firstDate;
+    factor *= Math.pow(1 + annualRate, daysBetween(s, preEnd) / 365);
+  }
+
+  // Exact daily BCB CDI span
+  const overlapStart = s > cdiTable.firstDate ? s : cdiTable.firstDate;
+  const overlapEnd = e < cdiTable.lastDate ? e : cdiTable.lastDate;
+  if (overlapEnd > overlapStart) {
+    const startCum = findCumFactorAtOrBefore(cdiTable, overlapStart);
+    const endCum = findCumFactorAtOrBefore(cdiTable, overlapEnd);
+    if (startCum > 0 && endCum >= startCum) {
+      factor *= endCum / startCum;
+    }
+  }
+
+  // Uncovered tail after last published BCB day (e.g. weekend / today)
+  if (e > cdiTable.lastDate) {
+    const postStart = s > cdiTable.lastDate ? s : cdiTable.lastDate;
+    factor *= Math.pow(1 + annualRate, daysBetween(postStart, e) / 365);
+  }
+
+  return factor;
 }
 
 function getLastDayOfNextMonthIso(monthKey: string): string {
@@ -93,16 +184,19 @@ export function runBitcoinEngine(params: {
   entries: BitcoinEntry[];
   quote: MarketQuote;
   history: HistoricalPricePoint[];
+  cdiHistory?: HistoricalCdiPoint[];
   wallets: BitcoinWallet[];
   cushionMovements: LiquidityMovement[];
   buckets: BucketTier[];
   settings: StackrSettings;
 }): BitcoinEngineResult {
-  const { entries, quote, history, wallets, cushionMovements, buckets, settings } = params;
+  const { entries, quote, history, cdiHistory, wallets, cushionMovements, buckets, settings } =
+    params;
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
   const todayIso = new Date().toISOString().slice(0, 10);
   const currentYearStr = todayIso.slice(0, 4);
   const annualRate = Math.max(0, settings.annualCdiPercent) / 100;
+  const cdiTable = buildCdiCumulativeTable(cdiHistory);
 
   let currentBtc = 0;
   let remainingCostBrl = 0;
@@ -239,11 +333,10 @@ export function runBitcoinEngine(params: {
   const appreciationBrl = currentValueBrl - remainingCostBrl;
   const appreciationPct = remainingCostBrl > 0 ? (appreciationBrl / remainingCostBrl) * 100 : 0;
 
-  // Exact CDI compounding for each cashflow up to today
+  // Exact CDI compounding (daily BCB SGS Série 12 + annualized fallback) for each cashflow up to today
   let cdiEquivalentBrl = 0;
   for (const e of sorted) {
-    const days = daysBetween(e.date, todayIso);
-    const factor = Math.pow(1 + annualRate, days / 365);
+    const factor = calcCdiCompoundingFactor(e.date, todayIso, annualRate, cdiTable);
     if (e.type === 'compra') {
       cdiEquivalentBrl += e.brlTotal * factor;
     } else {
@@ -417,8 +510,7 @@ export function runBitcoinEngine(params: {
 
       for (const e of sorted) {
         if (e.date.slice(0, 10) > checkpointDate) break;
-        const d = daysBetween(e.date, checkpointDate);
-        const factor = Math.pow(1 + annualRate, d / 365);
+        const factor = calcCdiCompoundingFactor(e.date, checkpointDate, annualRate, cdiTable);
 
         if (e.type === 'compra') {
           btcAcc += e.btcQty;

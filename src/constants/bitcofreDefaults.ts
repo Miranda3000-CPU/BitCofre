@@ -70,7 +70,9 @@ export const DEFAULT_GOALS: BitcoinGoal[] = [
 ];
 
 export const DEFAULT_SETTINGS: StackrSettings = {
-  annualCdiPercent: 11.25,
+  annualCdiPercent: 13.65,
+  autoSyncCdi: true,
+  cdiSourceLabel: 'BCB / BrasilAPI',
   customAthBrl: null,
   alertsEnabled: true,
 };
@@ -79,8 +81,11 @@ export const DEFAULT_MARKET_QUOTE: MarketQuote = {
   btcBrl: 270000,
   btcUsd: 46713,
   usdBrl: 5.78,
+  usdBrlSource: 'PTAX BCB',
   athUsd: 126080,
   athBrl: 728742,
+  cdiAnnualPercent: 13.65,
+  cdiSource: 'BCB SGS 4389',
   source: 'Referência',
   updatedAt: new Date().toISOString(),
 };

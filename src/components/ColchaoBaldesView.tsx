@@ -120,7 +120,10 @@ export function ColchaoBaldesView({
   return (
     <div className="space-y-5">
       {/* Top KPI Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div
+        data-tour="buckets-summary"
+        className="scroll-mt-20 grid grid-cols-1 md:grid-cols-3 gap-4 rounded-2xl"
+      >
         <Card className="p-5">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-500 dark:text-slate-400">
