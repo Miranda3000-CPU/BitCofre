@@ -124,6 +124,17 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const alertsRef = useRef<HTMLDivElement>(null);
 
+  const startTour = useCallback(() => {
+    setMobileMenuOpen(true);
+    startSpotlightTour({
+      onEnsurePainel: () => setActiveTab('painel'),
+      onNavigateTab: (tab) => {
+        setActiveTab(tab);
+        setMobileMenuOpen(false);
+      },
+    });
+  }, []);
+
   const pushToast = useCallback((title: string, tone: ToastItem['tone'] = 'info') => {
     const id = makeId('toast');
     setToasts((prev) => [...prev.slice(-2), { id, title, tone }]);
@@ -199,7 +210,7 @@ export function App() {
     try {
       const seen = localStorage.getItem(STORAGE_TOUR_SEEN_KEY);
       if (!seen) {
-        startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } });
+        startTour();
       }
     } catch {
       // ignore
@@ -800,7 +811,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } })}
+              onClick={startTour}
               title="Iniciar tour guiado"
               aria-label="Iniciar tour guiado"
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white dark:bg-[#111928] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-[#f59e0b] transition-colors cursor-pointer"
@@ -830,119 +841,119 @@ export function App() {
 
           {activeTab === 'entries' && (
             <section data-tour="view-entries">
-            <AportesView
-              entries={workspace.entries}
-              dcaPlan={workspace.dcaPlan}
-              quote={quote}
-              hideValues={hideValues}
-              onOpenNewEntry={() => {
-                setEditingEntry(null);
-                setEntryModalOpen(true);
-              }}
-              onEditEntry={(entry) => {
-                setEditingEntry(entry);
-                setEntryModalOpen(true);
-              }}
-              onDeleteEntry={handleDeleteEntry}
-              onOpenEditPlan={() => setPlanModalOpen(true)}
-              onOpenImportCsv={() => setCsvModalOpen(true)}
-              onExecuteMonthlyPlanNow={handleExecuteMonthlyPlanNow}
-            />
+              <AportesView
+                entries={workspace.entries}
+                dcaPlan={workspace.dcaPlan}
+                quote={quote}
+                hideValues={hideValues}
+                onOpenNewEntry={() => {
+                  setEditingEntry(null);
+                  setEntryModalOpen(true);
+                }}
+                onEditEntry={(entry) => {
+                  setEditingEntry(entry);
+                  setEntryModalOpen(true);
+                }}
+                onDeleteEntry={handleDeleteEntry}
+                onOpenEditPlan={() => setPlanModalOpen(true)}
+                onOpenImportCsv={() => setCsvModalOpen(true)}
+                onExecuteMonthlyPlanNow={handleExecuteMonthlyPlanNow}
+              />
             </section>
           )}
 
           {activeTab === 'wallets' && (
             <section data-tour="view-wallets">
-            <CarteirasView
-              wallets={workspace.wallets}
-              entries={workspace.entries}
-              hideValues={hideValues}
-              syncingWalletIds={syncingWalletIds}
-              isImportingPending={isImportingPending}
-              onOpenConnectModal={() => {
-                setEditingWallet(null);
-                setWalletModalOpen(true);
-              }}
-              onEditWallet={(w) => {
-                setEditingWallet(w);
-                setWalletModalOpen(true);
-              }}
-              onDeleteWallet={handleDeleteWallet}
-              onSyncWallet={(id) => {
-                const target = workspace.wallets.find((w) => w.id === id);
-                if (target) void runSyncForWallet(target);
-              }}
-              onSyncAllWallets={() => void handleSyncAllWallets()}
-              onBringMissingReceives={(wId, txs) => void handleBringMissingReceives(wId, txs)}
-            />
+              <CarteirasView
+                wallets={workspace.wallets}
+                entries={workspace.entries}
+                hideValues={hideValues}
+                syncingWalletIds={syncingWalletIds}
+                isImportingPending={isImportingPending}
+                onOpenConnectModal={() => {
+                  setEditingWallet(null);
+                  setWalletModalOpen(true);
+                }}
+                onEditWallet={(w) => {
+                  setEditingWallet(w);
+                  setWalletModalOpen(true);
+                }}
+                onDeleteWallet={handleDeleteWallet}
+                onSyncWallet={(id) => {
+                  const target = workspace.wallets.find((w) => w.id === id);
+                  if (target) void runSyncForWallet(target);
+                }}
+                onSyncAllWallets={() => void handleSyncAllWallets()}
+                onBringMissingReceives={(wId, txs) => void handleBringMissingReceives(wId, txs)}
+              />
             </section>
           )}
 
           {activeTab === 'buckets' && (
             <section data-tour="view-buckets">
-            <ColchaoBaldesView
-              engine={engine}
-              quote={quote}
-              dcaPlan={workspace.dcaPlan}
-              buckets={workspace.buckets}
-              cushionMovements={workspace.cushionMovements}
-              customAthBrl={workspace.settings.customAthBrl}
-              hideValues={hideValues}
-              onAddCushionMovement={handleAddCushionMovement}
-              onUpdateBuckets={handleUpdateBuckets}
-              onExecuteBucketBuy={handleExecuteBucketBuy}
-              onUpdateCustomAth={(ath) =>
-                handleUpdateSettings({ ...workspace.settings, customAthBrl: ath })
-              }
-            />
+              <ColchaoBaldesView
+                engine={engine}
+                quote={quote}
+                dcaPlan={workspace.dcaPlan}
+                buckets={workspace.buckets}
+                cushionMovements={workspace.cushionMovements}
+                customAthBrl={workspace.settings.customAthBrl}
+                hideValues={hideValues}
+                onAddCushionMovement={handleAddCushionMovement}
+                onUpdateBuckets={handleUpdateBuckets}
+                onExecuteBucketBuy={handleExecuteBucketBuy}
+                onUpdateCustomAth={(ath) =>
+                  handleUpdateSettings({ ...workspace.settings, customAthBrl: ath })
+                }
+              />
             </section>
           )}
 
           {activeTab === 'numbers' && (
             <section data-tour="view-numbers">
-            <NumerosView engine={engine} settings={workspace.settings} hideValues={hideValues} />
+              <NumerosView engine={engine} settings={workspace.settings} hideValues={hideValues} />
             </section>
           )}
 
           {activeTab === 'goals' && (
             <section data-tour="view-goals">
-            <MetasView
-              goals={workspace.goals}
-              engine={engine}
-              dcaPlan={workspace.dcaPlan}
-              quote={quote}
-              hideValues={hideValues}
-              onSaveGoal={handleSaveGoal}
-              onSetPrimaryGoal={handleSetPrimaryGoal}
-              onDeleteGoal={handleDeleteGoal}
-            />
+              <MetasView
+                goals={workspace.goals}
+                engine={engine}
+                dcaPlan={workspace.dcaPlan}
+                quote={quote}
+                hideValues={hideValues}
+                onSaveGoal={handleSaveGoal}
+                onSetPrimaryGoal={handleSetPrimaryGoal}
+                onDeleteGoal={handleDeleteGoal}
+              />
             </section>
           )}
 
           {activeTab === 'fiscal' && (
             <section data-tour="view-fiscal">
-            <FiscalBrazilView
-              engine={engine}
-              hideValues={hideValues}
-              onOpenNewEntry={() => {
-                setEditingEntry(null);
-                setEntryModalOpen(true);
-              }}
-            />
+              <FiscalBrazilView
+                engine={engine}
+                hideValues={hideValues}
+                onOpenNewEntry={() => {
+                  setEditingEntry(null);
+                  setEntryModalOpen(true);
+                }}
+              />
             </section>
           )}
 
           {activeTab === 'settings' && (
             <section data-tour="view-settings">
-            <AjustesView
-              workspace={workspace}
-              onUpdateSettings={handleUpdateSettings}
-              onRestoreWorkspace={handleRestoreWorkspace}
-              onClearAllData={handleClearAllData}
-              onRestartTour={() =>
-                startSpotlightTour({ onEnsurePainel: () => setActiveTab('painel'), onNavigateTab: (tab) => { setActiveTab(tab as BitCofreTab); setMobileMenuOpen(false); } })
-              }
-            />
+              <AjustesView
+                workspace={workspace}
+                onUpdateSettings={handleUpdateSettings}
+                onRestoreWorkspace={handleRestoreWorkspace}
+                onClearAllData={handleClearAllData}
+                onRestartTour={() =>
+                  startTour()
+                }
+              />
             </section>
           )}
         </main>
