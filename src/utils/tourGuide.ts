@@ -93,8 +93,8 @@ export function startSpotlightTour(options?: {
             'Registre compras e vendas, consulte o histórico, importe lançamentos por CSV e configure ou execute seu plano mensal de DCA.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('painel'),,
+        },
+        onPrevClick: () => navigateAndRetreat('painel'),
         onNextClick: () => navigateAndAdvance('wallets'),
       },
       {
@@ -105,8 +105,8 @@ export function startSpotlightTour(options?: {
             'Cadastre carteiras por xpub, ypub, zpub ou endereço público. O BitCofre consulta os dados on-chain sem solicitar sua seed ou assumir controle dos fundos.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('entries'),,
+        },
+        onPrevClick: () => navigateAndRetreat('entries'),
         onNextClick: () => navigateAndAdvance('buckets'),
       },
       {
@@ -117,8 +117,8 @@ export function startSpotlightTour(options?: {
             'Controle a reserva em reais e acompanhe as faixas de queda em relação à máxima histórica. Os gatilhos ajudam no planejamento; a compra continua dependendo da sua confirmação.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('wallets'),,
+        },
+        onPrevClick: () => navigateAndRetreat('wallets'),
         onNextClick: () => navigateAndAdvance('numbers'),
       },
       {
@@ -129,8 +129,8 @@ export function startSpotlightTour(options?: {
             'Consulte métricas de retorno, constância dos aportes e evolução da acumulação para avaliar sua estratégia.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('buckets'),,
+        },
+        onPrevClick: () => navigateAndRetreat('buckets'),
         onNextClick: () => navigateAndAdvance('goals'),
       },
       {
@@ -141,8 +141,8 @@ export function startSpotlightTour(options?: {
             'Defina objetivos em BTC, acompanhe o progresso e escolha qual meta deve aparecer como principal no painel.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('numbers'),,
+        },
+        onPrevClick: () => navigateAndRetreat('numbers'),
         onNextClick: () => navigateAndAdvance('fiscal'),
       },
       {
@@ -153,8 +153,8 @@ export function startSpotlightTour(options?: {
             'Explore os demonstrativos de IRPF, o acompanhamento de vendas e ganhos para DARF 4600 e os indicadores relacionados à DeCripto. Use os dados como apoio à conferência das suas obrigações.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('goals'),,
+        },
+        onPrevClick: () => navigateAndRetreat('goals'),
         onNextClick: () => navigateAndAdvance('settings'),
       },
       {
@@ -165,8 +165,8 @@ export function startSpotlightTour(options?: {
             'Configure parâmetros, exporte seus dados locais em JSON, restaure um backup ou limpe o espaço de trabalho. Seus dados permanecem sob seu controle no navegador.',
           side: 'top',
           align: 'center',
-        }
-        onPrevClick: () => navigateAndRetreat('fiscal'),,
+        },
+        onPrevClick: () => navigateAndRetreat('fiscal'),
       },
     ];
 
