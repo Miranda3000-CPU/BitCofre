@@ -43,6 +43,7 @@ export function startSpotlightTour(options?: {
           side: 'right',
           align: 'start',
         },
+        onNextClick: () => navigateAndAdvance('painel'),
       },
       {
         element: '[data-tour="painel-hero"]',
