@@ -35,7 +35,15 @@ export function startSpotlightTour(options?: {
 
     const candidateSteps: DriveStep[] = [
       {
-        element: '[data-tour="sidebar-nav"]',
+        element: () => {
+          const navigationMenus = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-tour="sidebar-nav"]')
+          );
+          return (
+            navigationMenus.find((menu) => menu.getClientRects().length > 0) ??
+            navigationMenus[0]!
+          );
+        },
         popover: {
           title: 'Navegação do BitCofre',
           description:
