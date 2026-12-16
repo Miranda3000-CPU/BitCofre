@@ -946,6 +946,7 @@ export function App() {
               quote={quote}
               history={history}
               intradayHistory={intradayHistory}
+              entries={workspace.entries}
               settings={workspace.settings}
               primaryGoal={primaryGoal}
               hideValues={hideValues}
