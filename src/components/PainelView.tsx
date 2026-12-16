@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, RefreshCw, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
-import { BitcoinEngineResult, BitcoinGoal, MarketQuote, StackrSettings } from '../types/bitcoin';
+import { BitcoinEngineResult, BitcoinGoal, HistoricalPricePoint, MarketQuote, StackrSettings } from '../types/bitcoin';
 import {
   formatBrl,
   formatBrlCompact,
@@ -25,10 +25,13 @@ import { Button } from './ui/Button';
 import { useAppTheme } from '../hooks/useAppTheme';
 
 type RangeFilter = '1A' | '2A' | '4A' | 'Tudo';
+type QuoteRangeFilter = '1D' | '1S';
 
 interface PainelViewProps {
   engine: BitcoinEngineResult;
   quote: MarketQuote;
+  history: HistoricalPricePoint[];
+  intradayHistory: HistoricalPricePoint[];
   settings?: StackrSettings;
   primaryGoal: BitcoinGoal | undefined;
   hideValues: boolean;
@@ -41,6 +44,8 @@ interface PainelViewProps {
 export function PainelView({
   engine,
   quote,
+  history,
+  intradayHistory,
   settings,
   primaryGoal,
   hideValues,
@@ -50,6 +55,7 @@ export function PainelView({
   onNavigateTab,
 }: PainelViewProps) {
   const [range, setRange] = useState<RangeFilter>('Tudo');
+  const [quoteRange, setQuoteRange] = useState<QuoteRangeFilter>('1D');
   const { isDark } = useAppTheme();
 
   const chartData = useMemo(() => {
@@ -59,6 +65,12 @@ export function PainelView({
       range === '1A' ? 12 : range === '2A' ? 24 : range === '4A' ? 48 : series.length;
     return series.slice(-monthsLimit);
   }, [engine.evolutionSeries, range]);
+
+  const quoteChartData = useMemo(() => {
+    if (quoteRange === '1D') return intradayHistory;
+    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return history.filter((point) => Date.parse(`${point.date}T23:59:59`) >= cutoff);
+  }, [history, intradayHistory, quoteRange]);
 
   const goalTargetBtc = primaryGoal?.targetBtc || 0.1;
   const goalPct =
@@ -424,6 +436,118 @@ export function PainelView({
               </span>
             </div>
           </div>
+        )}
+      </Card>
+      {/* Bitcoin Price Chart */}
+      <Card data-tour="painel-bitcoin-price" className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+          <div>
+            <h2 className="font-display font-semibold text-base text-slate-900 dark:text-white">
+              Cotação do Bitcoin
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Histórico de preço em reais, independente da evolução da sua carteira
+            </p>
+          </div>
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start">
+            {(['1D', '1S'] as QuoteRangeFilter[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setQuoteRange(item)}
+                aria-pressed={quoteRange === item}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  quoteRange === item
+                    ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+        {quoteChartData.length === 0 ? (
+          <div className="h-[280px] flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#0d0f17]/70 px-4">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Histórico de cotação indisponível
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Não foi possível carregar os dados deste período. Tente novamente mais tarde.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="h-[280px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={quoteChartData} margin={{ top: 10, right: 12, left: 6, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="stackrQuoteArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#f7931a" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#f7931a" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    stroke={isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0'}
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="date"
+                    tickFormatter={(value: string) => {
+                      const date = new Date(value);
+                      return quoteRange === '1D'
+                        ? date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                        : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+                    }}
+                    stroke="#64748b"
+                    tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                    tickLine={false}
+                    axisLine={false}
+                    minTickGap={24}
+                  />
+                  <YAxis
+                    stroke="#64748b"
+                    tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={82}
+                    tickFormatter={(value: number) => hideValues ? 'R$ •••' : formatBrlCompact(value)}
+                  />
+                  <Tooltip
+                    labelFormatter={(value) => new Date(String(value)).toLocaleString('pt-BR', {
+                      day: '2-digit', month: '2-digit',
+                      ...(quoteRange === '1D' ? { hour: '2-digit', minute: '2-digit' } : {}),
+                    })}
+                    contentStyle={{
+                      backgroundColor: isDark ? '#0d0f17' : '#ffffff',
+                      borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
+                      borderRadius: '12px',
+                      fontSize: '12px',
+                      color: isDark ? '#f8fafc' : '#0f172a',
+                    }}
+                    formatter={(value) => [formatBrlCompact(Number(value ?? 0), hideValues), 'Bitcoin (BTC)']}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="btcBrl"
+                    name="Bitcoin (BTC)"
+                    stroke="#f7931a"
+                    strokeWidth={2.5}
+                    fill="url(#stackrQuoteArea)"
+                    dot={false}
+                    activeDot={{ r: 5, fill: '#f7931a' }}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-3">
+              {quoteRange === '1D'
+                ? 'Variação intradiária com dados históricos de mercado.'
+                : 'Cotação diária dos últimos sete dias disponíveis.'}
+              {' '}Fonte: CoinGecko.
+            </p>
+          </>
         )}
       </Card>
     </div>
