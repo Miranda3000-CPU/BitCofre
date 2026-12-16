@@ -33,6 +33,7 @@ import { runBitcoinEngine } from './utils/bitcoinEngine';
 import { formatBrlCompact } from './utils/bitcoinFormatters';
 import {
   fetchBitcoinHistoricalChart,
+  fetchBitcoinIntradayChart,
   fetchBtcPriceForDate,
   fetchHistoricalCdiSeries,
   fetchLiveBitcoinQuote,
@@ -108,6 +109,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<StackrWorkspaceState>(() => loadWorkspaceState());
   const [quote, setQuote] = useState<MarketQuote>(() => loadStoredQuote());
   const [history, setHistory] = useState<HistoricalPricePoint[]>([]);
+  const [intradayHistory, setIntradayHistory] = useState<HistoricalPricePoint[]>([]);
   const [cdiHistory, setCdiHistory] = useState<HistoricalCdiPoint[]>([]);
   const [activeTab, setActiveTab] = useState<BitCofreTab>('painel');
   const [hideValues, setHideValues] = useState<boolean>(() => loadPrivacyMode());
@@ -252,6 +254,9 @@ export function App() {
       });
     fetchBitcoinHistoricalChart(quote).then((pts) => {
       if (active && pts.length > 0) setHistory(pts);
+    });
+    fetchBitcoinIntradayChart(quote).then((pts) => {
+      if (active && pts.length > 0) setIntradayHistory(pts);
     });
     return () => {
       active = false;
@@ -939,6 +944,8 @@ export function App() {
             <PainelView
               engine={engine}
               quote={quote}
+              history={history}
+              intradayHistory={intradayHistory}
               settings={workspace.settings}
               primaryGoal={primaryGoal}
               hideValues={hideValues}
