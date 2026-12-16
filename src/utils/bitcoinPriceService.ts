@@ -372,6 +372,46 @@ export async function fetchLiveBitcoinQuote(current: MarketQuote): Promise<Marke
   }
 }
 
+export async function fetchBitcoinIntradayChart(
+  currentQuote: MarketQuote
+): Promise<HistoricalPricePoint[]> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 9000);
+
+  try {
+    const [brlRes, usdRes] = await Promise.all([
+      fetch(
+        'https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=brl&days=1',
+        { signal: controller.signal }
+      ).catch(() => null),
+      fetch(
+        'https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1',
+        { signal: controller.signal }
+      ).catch(() => null),
+    ]);
+
+    if (!brlRes || !brlRes.ok) return [];
+    const brlJson = await brlRes.json();
+    const usdJson = usdRes && usdRes.ok ? await usdRes.json() : null;
+    const brlPrices: [number, number][] = Array.isArray(brlJson?.prices) ? brlJson.prices : [];
+    const usdPrices: [number, number][] = Array.isArray(usdJson?.prices) ? usdJson.prices : [];
+    const usdByTimestamp = new Map(usdPrices.map(([timestamp, price]) => [timestamp, price]));
+
+    return brlPrices
+      .filter(([timestamp, price]) => Number.isFinite(timestamp) && Number.isFinite(price) && price > 0)
+      .map(([timestamp, priceBrl]) => ({
+        date: new Date(timestamp).toISOString(),
+        btcBrl: Math.round(priceBrl),
+        btcUsd: Math.round(usdByTimestamp.get(timestamp) || priceBrl / Math.max(1, currentQuote.usdBrl)),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch {
+    return [];
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 export async function fetchBitcoinHistoricalChart(
   currentQuote: MarketQuote
 ): Promise<HistoricalPricePoint[]> {
