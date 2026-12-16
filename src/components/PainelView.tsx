@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, RefreshCw, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
-import { BitcoinEngineResult, BitcoinGoal, HistoricalPricePoint, MarketQuote, StackrSettings } from '../types/bitcoin';
+import { BitcoinEngineResult, BitcoinEntry, BitcoinGoal, HistoricalPricePoint, MarketQuote, StackrSettings } from '../types/bitcoin';
 import {
   formatBrl,
   formatBrlCompact,
@@ -24,7 +24,7 @@ import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { useAppTheme } from '../hooks/useAppTheme';
 
-type RangeFilter = '1A' | '2A' | '4A' | 'Tudo';
+type RangeFilter = '1D' | '1S' | '1A' | '2A' | '4A' | 'Tudo';
 type QuoteRangeFilter = '1D' | '1S';
 
 interface PainelViewProps {
@@ -32,6 +32,7 @@ interface PainelViewProps {
   quote: MarketQuote;
   history: HistoricalPricePoint[];
   intradayHistory: HistoricalPricePoint[];
+  entries: BitcoinEntry[];
   settings?: StackrSettings;
   primaryGoal: BitcoinGoal | undefined;
   hideValues: boolean;
@@ -46,6 +47,7 @@ export function PainelView({
   quote,
   history,
   intradayHistory,
+  entries,
   settings,
   primaryGoal,
   hideValues,
@@ -59,12 +61,58 @@ export function PainelView({
   const { isDark } = useAppTheme();
 
   const chartData = useMemo(() => {
+    if (range === '1D' || range === '1S') {
+      const cutoff = Date.now() - (range === '1D' ? 24 : 168) * 60 * 60 * 1000;
+      const prices = range === '1D' ? intradayHistory : history;
+      const points = prices.filter((point) => {
+        const timestamp = Date.parse(point.date);
+        return Number.isFinite(timestamp) && timestamp >= cutoff;
+      });
+      const sortedEntries = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+      const annualCdi = Math.max(0, settings?.annualCdiPercent ?? quote.cdiAnnualPercent ?? 13.65) / 100;
+
+      return points.map((point) => {
+        const pointDate = point.date.slice(0, 10);
+        let btcBalance = 0;
+        let invested = 0;
+        let cdiBalance = 0;
+
+        for (const entry of sortedEntries) {
+          if (entry.date.slice(0, 10) > pointDate) break;
+          const elapsedDays = Math.max(0, (Date.parse(pointDate + 'T00:00:00Z') - Date.parse(entry.date.slice(0, 10) + 'T00:00:00Z')) / 86400000);
+          const cdiValue = entry.brlTotal * Math.pow(1 + annualCdi, elapsedDays / 365);
+          if (entry.type === 'compra') {
+            btcBalance += entry.btcQty;
+            invested += entry.brlTotal;
+            cdiBalance += cdiValue;
+          } else {
+            const sold = Math.min(btcBalance, entry.btcQty);
+            const averageCost = btcBalance > 0 ? invested / btcBalance : 0;
+            btcBalance = Math.max(0, btcBalance - entry.btcQty);
+            invested = Math.max(0, invested - sold * averageCost);
+            cdiBalance = Math.max(0, cdiBalance - cdiValue);
+          }
+        }
+
+        const date = new Date(point.date);
+        return {
+          date: point.date,
+          label: range === '1D'
+            ? date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+          btcValueBrl: Number((btcBalance * point.btcBrl).toFixed(2)),
+          investedBrl: Number(invested.toFixed(2)),
+          cdiBrl: Number(cdiBalance.toFixed(2)),
+        };
+      });
+    }
+
     const series = engine.evolutionSeries;
     if (series.length === 0) return [];
     const monthsLimit =
       range === '1A' ? 12 : range === '2A' ? 24 : range === '4A' ? 48 : series.length;
     return series.slice(-monthsLimit);
-  }, [engine.evolutionSeries, range]);
+  }, [engine.evolutionSeries, range, intradayHistory, history, entries, settings?.annualCdiPercent, quote.cdiAnnualPercent]);
 
   const quoteChartData = useMemo(() => {
     if (quoteRange === '1D') return intradayHistory;
@@ -297,12 +345,14 @@ export function PainelView({
               Evolução
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Valor da carteira × quanto você investiu × o mesmo dinheiro no CDI
+              {range === '1D' || range === '1S'
+                ? 'Patrimônio estimado pelo saldo de BTC e preço histórico × aportes × CDI'
+                : 'Valor da carteira × quanto você investiu × o mesmo dinheiro no CDI'}
             </p>
           </div>
 
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start">
-            {(['1A', '2A', '4A', 'Tudo'] as RangeFilter[]).map((item) => (
+            {(['1D', '1S', '1A', '2A', '4A', 'Tudo'] as RangeFilter[]).map((item) => (
               <button
                 key={item}
                 type="button"
