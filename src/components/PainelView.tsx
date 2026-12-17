@@ -8,12 +8,14 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  type TooltipContentProps,
 } from 'recharts';
 import { Plus, RefreshCw, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import {
   BitcoinEngineResult,
   BitcoinEntry,
   BitcoinGoal,
+  EvolutionPoint,
   HistoricalPricePoint,
   MarketQuote,
   StackrSettings,
@@ -33,6 +35,8 @@ import { useAppTheme } from '../hooks/useAppTheme';
 
 type RangeFilter = '1D' | '1S' | '1A' | '2A' | '4A' | 'Tudo';
 type QuoteRangeFilter = '1D' | '1S';
+const RANGE_FILTERS: RangeFilter[] = ['1D', '1S', '1A', '2A', '4A', 'Tudo'];
+const RANGE_STORAGE_KEY = 'bitcofre:painel:evolution-range';
 
 const RANGE_LABELS: Record<RangeFilter, string> = {
   '1D': 'Último dia',
@@ -47,6 +51,91 @@ const QUOTE_RANGE_LABELS: Record<QuoteRangeFilter, string> = {
   '1D': 'Último dia',
   '1S': 'Última semana',
 };
+
+function getInitialRange(): RangeFilter {
+  if (typeof window === 'undefined') return 'Tudo';
+
+  try {
+    const storedRange = window.localStorage.getItem(RANGE_STORAGE_KEY);
+    return RANGE_FILTERS.includes(storedRange as RangeFilter)
+      ? (storedRange as RangeFilter)
+      : 'Tudo';
+  } catch {
+    return 'Tudo';
+  }
+}
+
+function isEvolutionPoint(value: unknown): value is EvolutionPoint {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'btcValueBrl' in value &&
+    'investedBrl' in value &&
+    'cdiBrl' in value &&
+    'date' in value
+  );
+}
+
+function EvolutionChartTooltip({
+  active,
+  payload,
+  label,
+  hideValues,
+}: TooltipContentProps & { hideValues: boolean }) {
+  if (!active || !payload?.length) return null;
+
+  const point = payload.map((item) => item.payload).find(isEvolutionPoint);
+  if (!point) return null;
+
+  const variationPct =
+    point.investedBrl > 0
+      ? ((point.btcValueBrl - point.investedBrl) / point.investedBrl) * 100
+      : null;
+  const variationLabel =
+    variationPct === null ? '—' : `${variationPct > 0 ? '+' : ''}${formatPercent(variationPct, 2)}`;
+
+  return (
+    <div className="min-w-[220px] rounded-xl border border-slate-200 bg-white/95 px-3 py-2.5 text-xs text-slate-800 shadow-lg backdrop-blur-sm dark:border-slate-700 dark:bg-slate-950/95 dark:text-slate-100">
+      <p className="mb-2 font-medium text-slate-500 dark:text-slate-400">{label ?? point.label}</p>
+      <div className="space-y-1.5 tabular-nums">
+        <p className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#F7931A]" aria-hidden="true" />
+            Carteira
+          </span>
+          <span className="font-medium">
+            {formatBrl(point.btcValueBrl, 2, hideValues)}{' '}
+            <span
+              className={
+                hideValues
+                  ? 'text-slate-500 dark:text-slate-400'
+                  : variationPct !== null && variationPct >= 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+              }
+            >
+              {hideValues ? '••••' : `(${variationLabel})`}
+            </span>
+          </span>
+        </p>
+        <p className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-2">
+            <span className="w-3 border-t-2 border-dashed border-[#64748B]" aria-hidden="true" />
+            Custo
+          </span>
+          <span className="font-medium">{formatBrl(point.investedBrl, 2, hideValues)}</span>
+        </p>
+        <p className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0EA5E9]" aria-hidden="true" />
+            CDI
+          </span>
+          <span className="font-medium">{formatBrl(point.cdiBrl, 2, hideValues)}</span>
+        </p>
+      </div>
+    </div>
+  );
+}
 
 interface PainelViewProps {
   engine: BitcoinEngineResult;
@@ -77,20 +166,26 @@ export function PainelView({
   onOpenNewEntry,
   onNavigateTab,
 }: PainelViewProps) {
-  const [range, setRange] = useState<RangeFilter>('Tudo');
+  const [range, setRange] = useState<RangeFilter>(getInitialRange);
   const [quoteRange, setQuoteRange] = useState<QuoteRangeFilter>('1D');
   const [chartReferenceTime, setChartReferenceTime] = useState<number | null>(null);
   const { isDark } = useAppTheme();
   const chartColors = {
     btc: isDark ? '#f7931a' : '#b45309',
-    invested: isDark ? '#a78bfa' : '#6d28d9',
-    cdi: isDark ? '#38bdf8' : '#0369a1',
   };
 
   useEffect(() => {
     const timer = window.setTimeout(() => setChartReferenceTime(Date.now()), 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(RANGE_STORAGE_KEY, range);
+    } catch {
+      return;
+    }
+  }, [range]);
 
   const chartData = useMemo(() => {
     if (range === '1D' || range === '1S') {
@@ -163,6 +258,26 @@ export function PainelView({
     chartReferenceTime,
   ]);
 
+  const evolutionYDomain = useMemo<[number, number]>(() => {
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+
+    for (const point of chartData) {
+      for (const value of [point.btcValueBrl, point.investedBrl, point.cdiBrl]) {
+        if (!Number.isFinite(value)) continue;
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+    }
+
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
+
+    const spread = max - min;
+    const padding = spread > 0 ? spread * 0.2 : Math.max(Math.abs(max) * 0.2, 1);
+    return [min - padding, max + padding];
+  }, [chartData]);
+  const [yMin, yMax] = evolutionYDomain;
+
   const quoteChartData = useMemo(() => {
     if (quoteRange === '1D') return intradayHistory;
     if (chartReferenceTime === null) return [];
@@ -184,6 +299,9 @@ export function PainelView({
   };
   const firstChartPoint = chartData[0];
   const latestChartPoint = chartData[chartData.length - 1];
+  const currentCost = latestChartPoint?.investedBrl ?? 0;
+  const costOffset =
+    yMax > yMin ? Math.min(100, Math.max(0, ((yMax - currentCost) / (yMax - yMin)) * 100)) : 50;
   const evolutionChartSummary =
     firstChartPoint && latestChartPoint
       ? `Gráfico de evolução para ${RANGE_LABELS[range]}. Entre ${formatEvolutionDate(firstChartPoint.date)} e ${formatEvolutionDate(latestChartPoint.date)}, o valor estimado da carteira passou de ${formatBrlCompact(firstChartPoint.btcValueBrl, hideValues)} para ${formatBrlCompact(latestChartPoint.btcValueBrl, hideValues)}; o custo de aquisição do saldo atual é ${formatBrlCompact(latestChartPoint.investedBrl, hideValues)} e o cenário equivalente no CDI é ${formatBrlCompact(latestChartPoint.cdiBrl, hideValues)}.`
@@ -430,7 +548,7 @@ export function PainelView({
             aria-label="Período do gráfico de evolução"
             className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start"
           >
-            {(['1D', '1S', '1A', '2A', '4A', 'Tudo'] as RangeFilter[]).map((item) => (
+            {RANGE_FILTERS.map((item) => (
               <button
                 key={item}
                 type="button"
@@ -488,13 +606,16 @@ export function PainelView({
                 >
                   <defs>
                     <linearGradient id="stackrBtcArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={chartColors.btc} stopOpacity={0.32} />
-                      <stop offset="95%" stopColor={chartColors.btc} stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#10B981" stopOpacity={0.18} />
+                      <stop offset={`${costOffset}%`} stopColor="#10B981" stopOpacity={0.03} />
+                      <stop offset={`${costOffset}%`} stopColor="#EF4444" stopOpacity={0.04} />
+                      <stop offset="100%" stopColor="#EF4444" stopOpacity={0.16} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
-                    stroke={isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0'}
+                    stroke="#94A3B8"
                     strokeDasharray="3 3"
+                    strokeOpacity={0.18}
                     vertical={false}
                   />
                   <XAxis
@@ -506,62 +627,70 @@ export function PainelView({
                     minTickGap={24}
                   />
                   <YAxis
-                    stroke={isDark ? '#64748b' : '#64748b'}
+                    domain={[yMin, yMax]}
                     tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
                     tickLine={false}
                     axisLine={false}
-                    width={64}
-                    tickFormatter={(val: number) => {
-                      if (hideValues) return 'R$ •••';
-                      if (val === 0) return 'R$ 0';
-                      if (val >= 1_000_000) return `R$ ${(val / 1_000_000).toFixed(1)}M`;
-                      if (val >= 1000) return `R$ ${Math.round(val / 1000)} mil`;
-                      return `R$ ${Math.round(val)}`;
-                    }}
+                    width={78}
+                    tickFormatter={(value: number) => formatBrlCompact(value, hideValues)}
                   />
                   <Tooltip
-                    labelFormatter={(value) => {
-                      const point = chartData.find((item) => item.label === String(value));
-                      return point ? formatEvolutionDate(point.date) : String(value);
-                    }}
-                    contentStyle={{
-                      backgroundColor: isDark ? '#0d0f17' : '#ffffff',
-                      borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      color: isDark ? '#f8fafc' : '#0f172a',
-                    }}
-                    formatter={(value, name) => [
-                      formatBrlCompact(Number(value ?? 0), hideValues),
-                      String(name ?? ''),
-                    ]}
+                    cursor={{ stroke: '#94A3B8', strokeDasharray: '4 4' }}
+                    content={(props) => (
+                      <EvolutionChartTooltip {...props} hideValues={hideValues} />
+                    )}
                   />
                   <Area
                     type="monotone"
                     dataKey="btcValueBrl"
                     name="Carteira em Bitcoin"
-                    stroke={chartColors.btc}
+                    baseValue={currentCost}
+                    stroke="#F7931A"
                     strokeWidth={2.5}
                     fill="url(#stackrBtcArea)"
-                    dot={chartData.length <= 24 ? { r: 2.5, fill: chartColors.btc } : false}
-                    activeDot={{ r: 5, fill: chartColors.btc }}
+                    dot={(props) => {
+                      if (
+                        props.index !== chartData.length - 1 ||
+                        typeof props.cx !== 'number' ||
+                        typeof props.cy !== 'number'
+                      ) {
+                        return null;
+                      }
+
+                      return (
+                        <g>
+                          <circle
+                            cx={props.cx}
+                            cy={props.cy}
+                            r={8}
+                            fill="#F7931A"
+                            fillOpacity={0.2}
+                          />
+                          <circle cx={props.cx} cy={props.cy} r={4} fill="#F7931A" />
+                        </g>
+                      );
+                    }}
+                    activeDot={false}
                   />
                   <Line
                     type="monotone"
                     dataKey="cdiBrl"
                     name="Cenário equivalente no CDI"
-                    stroke={chartColors.cdi}
-                    strokeWidth={2}
-                    strokeDasharray="5 4"
+                    stroke="#0EA5E9"
+                    strokeWidth={1.75}
+                    strokeDasharray="3 3"
                     dot={false}
+                    activeDot={false}
                   />
                   <Line
                     type="monotone"
                     dataKey="investedBrl"
                     name="Custo de aquisição do saldo"
-                    stroke={chartColors.invested}
-                    strokeWidth={2}
+                    stroke="#64748B"
+                    strokeWidth={1.5}
+                    strokeDasharray="5 5"
                     dot={false}
+                    activeDot={false}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -574,22 +703,22 @@ export function PainelView({
             >
               <span className="inline-flex items-center gap-2">
                 <span
-                  className="w-3 h-0.5 inline-block rounded-full"
-                  style={{ backgroundColor: chartColors.btc }}
+                  className="inline-block w-4 border-t-2 border-solid border-[#F7931A]"
+                  aria-hidden="true"
                 />
                 Carteira em Bitcoin
               </span>
               <span className="inline-flex items-center gap-2">
                 <span
-                  className="w-3 h-0.5 inline-block rounded-full"
-                  style={{ backgroundColor: chartColors.invested }}
+                  className="inline-block w-4 border-t-2 border-dashed border-[#64748B]"
+                  aria-hidden="true"
                 />
                 Custo de aquisição do saldo
               </span>
               <span className="inline-flex items-center gap-2">
                 <span
-                  className="w-3 h-0.5 border-t-2 border-dashed inline-block"
-                  style={{ borderColor: chartColors.cdi }}
+                  className="inline-block w-4 border-t-2 border-dotted border-[#0EA5E9]"
+                  aria-hidden="true"
                 />
                 Cenário equivalente no CDI
               </span>
