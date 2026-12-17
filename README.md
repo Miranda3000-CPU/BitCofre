@@ -14,7 +14,7 @@ O **BitCofre** foi construído para quem acumula Bitcoin ao longo do tempo em m�
 
 ### Principais Recursos
 
-- **Painel de Patrimônio & Evolução vs. CDI**: saldo total em BTC/sats, valor em BRL e USD, preço médio ponderado, lucro/valorização e gráfico comparativo entre sua carteira, o total aportado e o CDI equivalente.
+- **Painel de Patrimônio & Evolução vs. CDI**: saldo total em BTC/sats, valor em BRL e USD, preço médio ponderado, lucro/valorização e gráfico comparativo entre a carteira, o custo de aquisição do saldo atual e um cenário equivalente no CDI.
 - **Aportes & Plano Mensal de DCA**: lançamento rápido de compras e vendas, importação em lote (CSV/JSON), plano mensal configurável (ex.: 80% Bitcoin / 20% colchão) e relatórios.
 - **Carteiras Somente Leitura (`xpub`, `ypub`, `zpub` ou endereço `bc1...`)**: derivação local via BIP32/BIP84 e consulta em tempo real nas APIs públicas **Mempool.space** e **Blockstream** para auditar se os recebimentos on-chain já estão lançados — sua seed nunca entra no aplicativo.
 - **Colchão de Liquidez & Estratégia dos Baldes**: acompanhamento automático de quedas desde a máxima histórica (faixas padrão editáveis de `-15%` a `-50%`) para comprar com método.
@@ -74,6 +74,12 @@ npm run dev
 | `npm run lint`         | Executa **ESLint** e checagem de tipos (`tsc --noEmit`)       |
 | `npm run test`         | Executa a suíte de testes unitários com **Jest**              |
 | `npm run validate`     | Executa `format:check`, `lint`, `test` e `build` em sequência |
+
+## SEO público e conteúdo para agentes de IA
+
+O HTML inicial inclui uma apresentação pública do BitCofre, metadados em português e dados estruturados básicos. O conteúdo descreve o produto, não inclui histórico, endereços de carteiras ou dados salvos no navegador. O aplicativo possui abas internas em uma única URL; elas não são páginas públicas independentes.
+
+O arquivo `public/llms.txt` oferece um índice informativo opcional para agentes de IA. Ele não é um padrão universal de ranqueamento nem garante citação. Para publicar canonical, URLs absolutas de compartilhamento e `sitemap.xml`, configure `SITE_URL` com a origem HTTPS pública real no ambiente de build. Sem essa variável, esses endereços são omitidos intencionalmente para evitar declarar um domínio incorreto. `robots.txt` e `llms.txt` são incluídos no build estático.
 
 ---
 

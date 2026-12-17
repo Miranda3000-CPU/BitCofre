@@ -3,19 +3,42 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <meta
+      name="keywords"
+      content="Bitcoin, controle de carteira Bitcoin, DCA Bitcoin, patrimônio em Bitcoin, IRPF criptoativos, DeCripto"
+    />
     <link rel="icon" type="image/svg+xml" href="/assets/bitcofre-logo.svg" />
-    <title>BitCofre — Bitcoin, Patrimônio &amp; IR Brasil</title>
+    <title>BitCofre — Controle de Bitcoin e IRPF no Brasil</title>
     <meta
       name="description"
-      content="Acompanhe seu patrimônio em Bitcoin, preço médio, comparação com o CDI, conferência on-chain, estratégia dos baldes e apuração brasileira de IR anual, DARF 4600 e DeCripto mensal."
-    />
-    <meta property="og:title" content="BitCofre — Bitcoin, Patrimônio &amp; IR Brasil" />
-    <meta
-      property="og:description"
-      content="Controle local de Bitcoin com preço médio, carteira on-chain, estratégia dos baldes e apuração de IRPF, DARF 4600 e DeCripto."
+      content="Organize seu patrimônio em Bitcoin com controle local, DCA, preço médio, comparação com CDI, carteiras somente leitura e apoio ao IRPF brasileiro."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BitCofre" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="BitCofre — Controle de Bitcoin e IRPF no Brasil" />
+    <meta
+      property="og:description"
+      content="Organize seu patrimônio em Bitcoin com controle local, DCA, preço médio, comparação com CDI, carteiras somente leitura e apoio ao IRPF brasileiro."
+    />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BitCofre — Controle de Bitcoin e IRPF no Brasil" />
+    <meta
+      name="twitter:description"
+      content="Organize seu patrimônio em Bitcoin com controle local, DCA, preço médio, comparação com CDI, carteiras somente leitura e apoio ao IRPF brasileiro."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "BitCofre",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "pt-BR",
+        "description": "Aplicação web local-first para acompanhar patrimônio e aportes em Bitcoin, conferir carteiras somente leitura e organizar informações para o IRPF brasileiro."
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -24,7 +47,54 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- HTML público inicial para crawlers; React o substitui sem incluir dados do navegador. -->
+      <main aria-labelledby="public-page-title">
+        <header>
+          <img src="/assets/bitcofre-logo.svg" alt="BitCofre" width="72" height="72" />
+          <h1 id="public-page-title">
+            BitCofre: controle local de patrimônio em Bitcoin e apoio fiscal no Brasil
+          </h1>
+          <p>
+            Acompanhe aportes, preço médio e evolução da carteira em Bitcoin, confira endereços
+            públicos somente para leitura e organize informações úteis para o IRPF brasileiro.
+          </p>
+        </header>
+        <section aria-labelledby="about-title">
+          <h2 id="about-title">Uma visão clara da sua estratégia em Bitcoin</h2>
+          <p>
+            O BitCofre é uma aplicação web local-first para pessoas que acumulam Bitcoin por meio de
+            compras recorrentes e autocustódia. O painel reúne patrimônio em BTC e reais, aportes,
+            preço médio e uma comparação estimada com o CDI.
+          </p>
+          <ul>
+            <li>Registre compras e vendas e acompanhe um plano mensal de DCA.</li>
+            <li>Compare a evolução estimada da carteira com o custo de aquisição e o CDI.</li>
+            <li>
+              Consulte carteiras Bitcoin em modo somente leitura usando endereço ou chave pública
+              estendida.
+            </li>
+            <li>
+              Organize dados e relatórios de apoio relacionados ao IRPF, DARF e DeCripto no Brasil.
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="privacy-title">
+          <h2 id="privacy-title">Privacidade e controle dos dados</h2>
+          <p>
+            O histórico de trabalho é salvo localmente no navegador e pode ser exportado em JSON. A
+            conferência on-chain é somente leitura: a aplicação não precisa da seed phrase da
+            carteira. Os valores da carteira são privados e não fazem parte desta página pública.
+          </p>
+        </section>
+        <noscript>
+          <p>
+            Esta apresentação permanece disponível sem JavaScript. Para usar o painel interativo,
+            habilite JavaScript no navegador.
+          </p>
+        </noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

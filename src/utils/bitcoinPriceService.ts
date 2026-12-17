@@ -380,14 +380,12 @@ export async function fetchBitcoinIntradayChart(
 
   try {
     const [brlRes, usdRes] = await Promise.all([
-      fetch(
-        'https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=brl&days=1',
-        { signal: controller.signal }
-      ).catch(() => null),
-      fetch(
-        'https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1',
-        { signal: controller.signal }
-      ).catch(() => null),
+      fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=brl&days=1', {
+        signal: controller.signal,
+      }).catch(() => null),
+      fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1', {
+        signal: controller.signal,
+      }).catch(() => null),
     ]);
 
     if (!brlRes || !brlRes.ok) return [];
@@ -398,11 +396,15 @@ export async function fetchBitcoinIntradayChart(
     const usdByTimestamp = new Map(usdPrices.map(([timestamp, price]) => [timestamp, price]));
 
     return brlPrices
-      .filter(([timestamp, price]) => Number.isFinite(timestamp) && Number.isFinite(price) && price > 0)
+      .filter(
+        ([timestamp, price]) => Number.isFinite(timestamp) && Number.isFinite(price) && price > 0
+      )
       .map(([timestamp, priceBrl]) => ({
         date: new Date(timestamp).toISOString(),
         btcBrl: Math.round(priceBrl),
-        btcUsd: Math.round(usdByTimestamp.get(timestamp) || priceBrl / Math.max(1, currentQuote.usdBrl)),
+        btcUsd: Math.round(
+          usdByTimestamp.get(timestamp) || priceBrl / Math.max(1, currentQuote.usdBrl)
+        ),
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
   } catch {

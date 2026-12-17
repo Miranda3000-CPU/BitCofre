@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -10,7 +10,14 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, RefreshCw, Target, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
-import { BitcoinEngineResult, BitcoinEntry, BitcoinGoal, HistoricalPricePoint, MarketQuote, StackrSettings } from '../types/bitcoin';
+import {
+  BitcoinEngineResult,
+  BitcoinEntry,
+  BitcoinGoal,
+  HistoricalPricePoint,
+  MarketQuote,
+  StackrSettings,
+} from '../types/bitcoin';
 import {
   formatBrl,
   formatBrlCompact,
@@ -26,6 +33,20 @@ import { useAppTheme } from '../hooks/useAppTheme';
 
 type RangeFilter = '1D' | '1S' | '1A' | '2A' | '4A' | 'Tudo';
 type QuoteRangeFilter = '1D' | '1S';
+
+const RANGE_LABELS: Record<RangeFilter, string> = {
+  '1D': 'Último dia',
+  '1S': 'Última semana',
+  '1A': 'Último ano',
+  '2A': 'Últimos 2 anos',
+  '4A': 'Últimos 4 anos',
+  Tudo: 'Todo o histórico',
+};
+
+const QUOTE_RANGE_LABELS: Record<QuoteRangeFilter, string> = {
+  '1D': 'Último dia',
+  '1S': 'Última semana',
+};
 
 interface PainelViewProps {
   engine: BitcoinEngineResult;
@@ -58,18 +79,31 @@ export function PainelView({
 }: PainelViewProps) {
   const [range, setRange] = useState<RangeFilter>('Tudo');
   const [quoteRange, setQuoteRange] = useState<QuoteRangeFilter>('1D');
+  const [chartReferenceTime, setChartReferenceTime] = useState<number | null>(null);
   const { isDark } = useAppTheme();
+  const chartColors = {
+    btc: isDark ? '#f7931a' : '#b45309',
+    invested: isDark ? '#a78bfa' : '#6d28d9',
+    cdi: isDark ? '#38bdf8' : '#0369a1',
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setChartReferenceTime(Date.now()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const chartData = useMemo(() => {
     if (range === '1D' || range === '1S') {
-      const cutoff = Date.now() - (range === '1D' ? 24 : 168) * 60 * 60 * 1000;
+      if (chartReferenceTime === null) return [];
+      const cutoff = chartReferenceTime - (range === '1D' ? 24 : 168) * 60 * 60 * 1000;
       const prices = range === '1D' ? intradayHistory : history;
       const points = prices.filter((point) => {
         const timestamp = Date.parse(point.date);
         return Number.isFinite(timestamp) && timestamp >= cutoff;
       });
       const sortedEntries = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-      const annualCdi = Math.max(0, settings?.annualCdiPercent ?? quote.cdiAnnualPercent ?? 13.65) / 100;
+      const annualCdi =
+        Math.max(0, settings?.annualCdiPercent ?? quote.cdiAnnualPercent ?? 13.65) / 100;
 
       return points.map((point) => {
         const pointDate = point.date.slice(0, 10);
@@ -79,7 +113,12 @@ export function PainelView({
 
         for (const entry of sortedEntries) {
           if (entry.date.slice(0, 10) > pointDate) break;
-          const elapsedDays = Math.max(0, (Date.parse(pointDate + 'T00:00:00Z') - Date.parse(entry.date.slice(0, 10) + 'T00:00:00Z')) / 86400000);
+          const elapsedDays = Math.max(
+            0,
+            (Date.parse(pointDate + 'T00:00:00Z') -
+              Date.parse(entry.date.slice(0, 10) + 'T00:00:00Z')) /
+              86400000
+          );
           const cdiValue = entry.brlTotal * Math.pow(1 + annualCdi, elapsedDays / 365);
           if (entry.type === 'compra') {
             btcBalance += entry.btcQty;
@@ -97,9 +136,10 @@ export function PainelView({
         const date = new Date(point.date);
         return {
           date: point.date,
-          label: range === '1D'
-            ? date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-            : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+          label:
+            range === '1D'
+              ? date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+              : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
           btcValueBrl: Number((btcBalance * point.btcBrl).toFixed(2)),
           investedBrl: Number(invested.toFixed(2)),
           cdiBrl: Number(cdiBalance.toFixed(2)),
@@ -112,13 +152,48 @@ export function PainelView({
     const monthsLimit =
       range === '1A' ? 12 : range === '2A' ? 24 : range === '4A' ? 48 : series.length;
     return series.slice(-monthsLimit);
-  }, [engine.evolutionSeries, range, intradayHistory, history, entries, settings?.annualCdiPercent, quote.cdiAnnualPercent]);
+  }, [
+    engine.evolutionSeries,
+    range,
+    intradayHistory,
+    history,
+    entries,
+    settings?.annualCdiPercent,
+    quote.cdiAnnualPercent,
+    chartReferenceTime,
+  ]);
 
   const quoteChartData = useMemo(() => {
     if (quoteRange === '1D') return intradayHistory;
-    const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    if (chartReferenceTime === null) return [];
+    const cutoff = chartReferenceTime - 7 * 24 * 60 * 60 * 1000;
     return history.filter((point) => Date.parse(`${point.date}T23:59:59`) >= cutoff);
-  }, [history, intradayHistory, quoteRange]);
+  }, [history, intradayHistory, quoteRange, chartReferenceTime]);
+
+  const formatEvolutionDate = (value: string) => {
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const date = new Date(dateOnly ? `${value}T12:00:00` : value);
+    return range === '1D'
+      ? date.toLocaleString('pt-BR', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
+  const firstChartPoint = chartData[0];
+  const latestChartPoint = chartData[chartData.length - 1];
+  const evolutionChartSummary =
+    firstChartPoint && latestChartPoint
+      ? `Gráfico de evolução para ${RANGE_LABELS[range]}. Entre ${formatEvolutionDate(firstChartPoint.date)} e ${formatEvolutionDate(latestChartPoint.date)}, o valor estimado da carteira passou de ${formatBrlCompact(firstChartPoint.btcValueBrl, hideValues)} para ${formatBrlCompact(latestChartPoint.btcValueBrl, hideValues)}; o custo de aquisição do saldo atual é ${formatBrlCompact(latestChartPoint.investedBrl, hideValues)} e o cenário equivalente no CDI é ${formatBrlCompact(latestChartPoint.cdiBrl, hideValues)}.`
+      : 'Gráfico de evolução do valor estimado da carteira em Bitcoin, do custo de aquisição do saldo atual e de um cenário equivalente no CDI.';
+  const firstQuotePoint = quoteChartData[0];
+  const latestQuotePoint = quoteChartData[quoteChartData.length - 1];
+  const quoteChartSummary =
+    firstQuotePoint && latestQuotePoint
+      ? `Gráfico da cotação do Bitcoin em reais para ${QUOTE_RANGE_LABELS[quoteRange]}, de ${formatBrlCompact(firstQuotePoint.btcBrl, hideValues)} a ${formatBrlCompact(latestQuotePoint.btcBrl, hideValues)}.`
+      : 'Gráfico do histórico da cotação do Bitcoin em reais.';
 
   const goalTargetBtc = primaryGoal?.targetBtc || 0.1;
   const goalPct =
@@ -345,19 +420,25 @@ export function PainelView({
               Evolução
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {range === '1D' || range === '1S'
-                ? 'Patrimônio estimado pelo saldo de BTC e preço histórico × aportes × CDI'
-                : 'Valor da carteira × quanto você investiu × o mesmo dinheiro no CDI'}
+              Compare o valor estimado da carteira com o custo da posição atual e o cenário
+              equivalente no CDI.
             </p>
           </div>
 
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start">
+          <div
+            role="group"
+            aria-label="Período do gráfico de evolução"
+            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start"
+          >
             {(['1D', '1S', '1A', '2A', '4A', 'Tudo'] as RangeFilter[]).map((item) => (
               <button
                 key={item}
                 type="button"
                 onClick={() => setRange(item)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                aria-label={RANGE_LABELS[item]}
+                aria-pressed={range === item}
+                title={RANGE_LABELS[item]}
+                className={`shrink-0 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
                   range === item
                     ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -391,13 +472,24 @@ export function PainelView({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="h-[310px] w-full">
+            <p id="evolution-chart-summary" className="sr-only">
+              {evolutionChartSummary}
+            </p>
+            <div
+              className="h-[260px] sm:h-[310px] w-full"
+              role="group"
+              aria-describedby="evolution-chart-summary"
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} margin={{ top: 10, right: 12, left: 6, bottom: 0 }}>
+                <ComposedChart
+                  accessibilityLayer
+                  data={chartData}
+                  margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
+                >
                   <defs>
                     <linearGradient id="stackrBtcArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#f7931a" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#f7931a" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor={chartColors.btc} stopOpacity={0.32} />
+                      <stop offset="95%" stopColor={chartColors.btc} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
@@ -418,7 +510,7 @@ export function PainelView({
                     tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
                     tickLine={false}
                     axisLine={false}
-                    width={72}
+                    width={64}
                     tickFormatter={(val: number) => {
                       if (hideValues) return 'R$ •••';
                       if (val === 0) return 'R$ 0';
@@ -428,6 +520,10 @@ export function PainelView({
                     }}
                   />
                   <Tooltip
+                    labelFormatter={(value) => {
+                      const point = chartData.find((item) => item.label === String(value));
+                      return point ? formatEvolutionDate(point.date) : String(value);
+                    }}
                     contentStyle={{
                       backgroundColor: isDark ? '#0d0f17' : '#ffffff',
                       borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
@@ -444,17 +540,17 @@ export function PainelView({
                     type="monotone"
                     dataKey="btcValueBrl"
                     name="Carteira em Bitcoin"
-                    stroke="#f7931a"
+                    stroke={chartColors.btc}
                     strokeWidth={2.5}
                     fill="url(#stackrBtcArea)"
-                    dot={chartData.length <= 24 ? { r: 2.5, fill: '#f7931a' } : false}
-                    activeDot={{ r: 5, fill: '#f7931a' }}
+                    dot={chartData.length <= 24 ? { r: 2.5, fill: chartColors.btc } : false}
+                    activeDot={{ r: 5, fill: chartColors.btc }}
                   />
                   <Line
                     type="monotone"
                     dataKey="cdiBrl"
-                    name="Mesmo valor no CDI"
-                    stroke="#38bdf8"
+                    name="Cenário equivalente no CDI"
+                    stroke={chartColors.cdi}
                     strokeWidth={2}
                     strokeDasharray="5 4"
                     dot={false}
@@ -462,8 +558,8 @@ export function PainelView({
                   <Line
                     type="monotone"
                     dataKey="investedBrl"
-                    name="Total investido"
-                    stroke="#8b5cf6"
+                    name="Custo de aquisição do saldo"
+                    stroke={chartColors.invested}
                     strokeWidth={2}
                     dot={false}
                   />
@@ -471,20 +567,86 @@ export function PainelView({
               </ResponsiveContainer>
             </div>
 
-            <div className="flex flex-wrap items-center gap-5 pt-1 text-xs text-slate-600 dark:text-slate-400">
+            <div
+              role="group"
+              aria-label="Legenda do gráfico de evolução"
+              className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-slate-700 dark:text-slate-300"
+            >
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-0.5 bg-[#f7931a] inline-block rounded-full" />
+                <span
+                  className="w-3 h-0.5 inline-block rounded-full"
+                  style={{ backgroundColor: chartColors.btc }}
+                />
                 Carteira em Bitcoin
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-0.5 bg-[#8b5cf6] inline-block rounded-full" />
-                Total investido
+                <span
+                  className="w-3 h-0.5 inline-block rounded-full"
+                  style={{ backgroundColor: chartColors.invested }}
+                />
+                Custo de aquisição do saldo
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-0.5 border-t-2 border-dashed border-[#38bdf8] inline-block" />
-                Mesmo dinheiro no CDI
+                <span
+                  className="w-3 h-0.5 border-t-2 border-dashed inline-block"
+                  style={{ borderColor: chartColors.cdi }}
+                />
+                Cenário equivalente no CDI
               </span>
             </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              O custo de aquisição reflete o saldo após compras e vendas; não corresponde à soma
+              bruta dos aportes. A comparação histórica é estimada conforme as cotações disponíveis.
+            </p>
+            <details className="group rounded-lg border border-slate-200 dark:border-white/[0.08]">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 focus-visible:outline-2 focus-visible:outline-amber-500">
+                Consultar os valores do gráfico em tabela
+              </summary>
+              <div className="max-h-64 overflow-auto border-t border-slate-200 dark:border-white/[0.08]">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <caption className="sr-only">
+                    Valores por data do gráfico de evolução do patrimônio em Bitcoin
+                  </caption>
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-[#101726] text-slate-600 dark:text-slate-300">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Data
+                      </th>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Carteira em Bitcoin
+                      </th>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Custo de aquisição do saldo
+                      </th>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Cenário equivalente no CDI
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {chartData.map((point) => (
+                      <tr
+                        key={point.date}
+                        className="border-t border-slate-100 dark:border-white/[0.05] text-slate-700 dark:text-slate-300"
+                      >
+                        <th scope="row" className="px-3 py-2 font-medium">
+                          {formatEvolutionDate(point.date)}
+                        </th>
+                        <td className="px-3 py-2 font-mono-tabular">
+                          {formatBrlCompact(point.btcValueBrl, hideValues)}
+                        </td>
+                        <td className="px-3 py-2 font-mono-tabular">
+                          {formatBrlCompact(point.investedBrl, hideValues)}
+                        </td>
+                        <td className="px-3 py-2 font-mono-tabular">
+                          {formatBrlCompact(point.cdiBrl, hideValues)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </div>
         )}
       </Card>
@@ -499,14 +661,20 @@ export function PainelView({
               Histórico de preço em reais, independente da evolução da sua carteira
             </p>
           </div>
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start">
+          <div
+            role="group"
+            aria-label="Período do gráfico de cotação"
+            className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start"
+          >
             {(['1D', '1S'] as QuoteRangeFilter[]).map((item) => (
               <button
                 key={item}
                 type="button"
                 onClick={() => setQuoteRange(item)}
                 aria-pressed={quoteRange === item}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                aria-label={QUOTE_RANGE_LABELS[item]}
+                title={QUOTE_RANGE_LABELS[item]}
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
                   quoteRange === item
                     ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -528,13 +696,24 @@ export function PainelView({
           </div>
         ) : (
           <>
-            <div className="h-[280px] w-full">
+            <p id="quote-chart-summary" className="sr-only">
+              {quoteChartSummary}
+            </p>
+            <div
+              className="h-[240px] sm:h-[280px] w-full"
+              role="group"
+              aria-describedby="quote-chart-summary"
+            >
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={quoteChartData} margin={{ top: 10, right: 12, left: 6, bottom: 0 }}>
+                <ComposedChart
+                  accessibilityLayer
+                  data={quoteChartData}
+                  margin={{ top: 10, right: 8, left: 0, bottom: 0 }}
+                >
                   <defs>
                     <linearGradient id="stackrQuoteArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#f7931a" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#f7931a" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor={chartColors.btc} stopOpacity={0.3} />
+                      <stop offset="95%" stopColor={chartColors.btc} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
@@ -561,14 +740,19 @@ export function PainelView({
                     tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
                     tickLine={false}
                     axisLine={false}
-                    width={82}
-                    tickFormatter={(value: number) => hideValues ? 'R$ •••' : formatBrlCompact(value)}
+                    width={72}
+                    tickFormatter={(value: number) =>
+                      hideValues ? 'R$ •••' : formatBrlCompact(value)
+                    }
                   />
                   <Tooltip
-                    labelFormatter={(value) => new Date(String(value)).toLocaleString('pt-BR', {
-                      day: '2-digit', month: '2-digit',
-                      ...(quoteRange === '1D' ? { hour: '2-digit', minute: '2-digit' } : {}),
-                    })}
+                    labelFormatter={(value) =>
+                      new Date(String(value)).toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        ...(quoteRange === '1D' ? { hour: '2-digit', minute: '2-digit' } : {}),
+                      })
+                    }
                     contentStyle={{
                       backgroundColor: isDark ? '#0d0f17' : '#ffffff',
                       borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
@@ -576,17 +760,20 @@ export function PainelView({
                       fontSize: '12px',
                       color: isDark ? '#f8fafc' : '#0f172a',
                     }}
-                    formatter={(value) => [formatBrlCompact(Number(value ?? 0), hideValues), 'Bitcoin (BTC)']}
+                    formatter={(value) => [
+                      formatBrlCompact(Number(value ?? 0), hideValues),
+                      'Bitcoin (BTC)',
+                    ]}
                   />
                   <Area
                     type="monotone"
                     dataKey="btcBrl"
                     name="Bitcoin (BTC)"
-                    stroke="#f7931a"
+                    stroke={chartColors.btc}
                     strokeWidth={2.5}
                     fill="url(#stackrQuoteArea)"
                     dot={false}
-                    activeDot={{ r: 5, fill: '#f7931a' }}
+                    activeDot={{ r: 5, fill: chartColors.btc }}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -594,8 +781,8 @@ export function PainelView({
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-3">
               {quoteRange === '1D'
                 ? 'Variação intradiária com dados históricos de mercado.'
-                : 'Cotação diária dos últimos sete dias disponíveis.'}
-              {' '}Fonte: CoinGecko.
+                : 'Cotação diária dos últimos sete dias disponíveis.'}{' '}
+              Fonte: CoinGecko.
             </p>
           </>
         )}
