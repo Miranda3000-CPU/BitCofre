@@ -35,8 +35,12 @@ import { useAppTheme } from '../hooks/useAppTheme';
 
 type RangeFilter = '1D' | '1S' | '1A' | '2A' | '4A' | 'Tudo';
 type QuoteRangeFilter = '1D' | '1S';
+type ChartCurrency = 'BRL' | 'USD';
 const RANGE_FILTERS: RangeFilter[] = ['1D', '1S', '1A', '2A', '4A', 'Tudo'];
 const RANGE_STORAGE_KEY = 'bitcofre:painel:evolution-range';
+const CURRENCY_STORAGE_KEY = 'bitcofre:painel:chart-currency';
+const CHART_CURRENCIES: ChartCurrency[] = ['BRL', 'USD'];
+const BTC_CHART_COLOR = '#F7931A';
 
 const RANGE_LABELS: Record<RangeFilter, string> = {
   '1D': 'Último dia',
@@ -65,6 +69,58 @@ function getInitialRange(): RangeFilter {
   }
 }
 
+function getInitialCurrency(): ChartCurrency {
+  if (typeof window === 'undefined') return 'BRL';
+
+  try {
+    const storedCurrency = window.localStorage.getItem(CURRENCY_STORAGE_KEY);
+    return CHART_CURRENCIES.includes(storedCurrency as ChartCurrency)
+      ? (storedCurrency as ChartCurrency)
+      : 'BRL';
+  } catch {
+    return 'BRL';
+  }
+}
+
+function formatChartAmount(
+  value: number,
+  currency: ChartCurrency,
+  hideValues: boolean,
+  decimals = 2
+): string {
+  return currency === 'USD'
+    ? formatUsd(value, decimals, hideValues)
+    : formatBrl(value, decimals, hideValues);
+}
+
+function formatChartAmountCompact(
+  value: number,
+  currency: ChartCurrency,
+  hideValues: boolean
+): string {
+  return formatChartAmount(value, currency, hideValues, 0);
+}
+
+function formatBrlAsChartAmount(
+  valueBrl: number,
+  currency: ChartCurrency,
+  usdBrl: number,
+  hideValues: boolean,
+  decimals = 2
+): string {
+  const value = currency === 'USD' ? valueBrl / usdBrl : valueBrl;
+  return formatChartAmount(value, currency, hideValues, decimals);
+}
+
+function formatBrlAsChartAmountCompact(
+  valueBrl: number,
+  currency: ChartCurrency,
+  usdBrl: number,
+  hideValues: boolean
+): string {
+  return formatBrlAsChartAmount(valueBrl, currency, usdBrl, hideValues, 0);
+}
+
 function isEvolutionPoint(value: unknown): value is EvolutionPoint {
   return (
     typeof value === 'object' &&
@@ -81,7 +137,13 @@ function EvolutionChartTooltip({
   payload,
   label,
   hideValues,
-}: TooltipContentProps & { hideValues: boolean }) {
+  currency,
+  usdBrl,
+}: TooltipContentProps & {
+  hideValues: boolean;
+  currency: ChartCurrency;
+  usdBrl: number;
+}) {
   if (!active || !payload?.length) return null;
 
   const point = payload.map((item) => item.payload).find(isEvolutionPoint);
@@ -104,7 +166,7 @@ function EvolutionChartTooltip({
             Carteira
           </span>
           <span className="font-medium">
-            {formatBrl(point.btcValueBrl, 2, hideValues)}{' '}
+            {formatBrlAsChartAmount(point.btcValueBrl, currency, usdBrl, hideValues)}{' '}
             <span
               className={
                 hideValues
@@ -123,16 +185,117 @@ function EvolutionChartTooltip({
             <span className="w-3 border-t-2 border-dashed border-[#64748B]" aria-hidden="true" />
             Custo
           </span>
-          <span className="font-medium">{formatBrl(point.investedBrl, 2, hideValues)}</span>
+          <span className="font-medium">
+            {formatBrlAsChartAmount(point.investedBrl, currency, usdBrl, hideValues)}
+          </span>
         </p>
         <p className="flex items-center justify-between gap-4">
           <span className="inline-flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-[#0EA5E9]" aria-hidden="true" />
             CDI
           </span>
-          <span className="font-medium">{formatBrl(point.cdiBrl, 2, hideValues)}</span>
+          <span className="font-medium">
+            {formatBrlAsChartAmount(point.cdiBrl, currency, usdBrl, hideValues)}
+          </span>
         </p>
       </div>
+    </div>
+  );
+}
+
+function isHistoricalPricePoint(value: unknown): value is HistoricalPricePoint {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'date' in value &&
+    'btcBrl' in value &&
+    'btcUsd' in value
+  );
+}
+
+function formatQuoteTooltipDate(value: string, range: QuoteRangeFilter): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+
+  return range === '1D'
+    ? date.toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : date.toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
+}
+
+function QuoteChartTooltip({
+  active,
+  payload,
+  label,
+  hideValues,
+  currency,
+  range,
+}: TooltipContentProps & {
+  hideValues: boolean;
+  currency: ChartCurrency;
+  range: QuoteRangeFilter;
+}) {
+  if (!active || !payload?.length) return null;
+
+  const point = payload.map((item) => item.payload).find(isHistoricalPricePoint);
+  if (!point) return null;
+
+  const value = currency === 'USD' ? point.btcUsd : point.btcBrl;
+
+  return (
+    <div className="min-w-[200px] rounded-xl border border-slate-200 bg-white/95 px-3 py-2.5 text-xs text-slate-800 shadow-lg backdrop-blur-sm dark:border-slate-700 dark:bg-slate-950/95 dark:text-slate-100">
+      <p className="mb-2 font-medium text-slate-500 dark:text-slate-400">
+        {formatQuoteTooltipDate(String(label ?? point.date), range)}
+      </p>
+      <p className="flex items-center justify-between gap-4 tabular-nums">
+        <span className="inline-flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#F7931A]" aria-hidden="true" />
+          Bitcoin (BTC)
+        </span>
+        <span className="font-medium">{formatChartAmount(value, currency, hideValues)}</span>
+      </p>
+    </div>
+  );
+}
+
+function CurrencyToggle({
+  currency,
+  onChange,
+  label,
+}: {
+  currency: ChartCurrency;
+  onChange: (currency: ChartCurrency) => void;
+  label: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.06] dark:bg-[#0d0f17]"
+    >
+      {CHART_CURRENCIES.map((item) => (
+        <button
+          key={item}
+          type="button"
+          onClick={() => onChange(item)}
+          aria-pressed={currency === item}
+          className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
+            currency === item
+              ? 'bg-white text-slate-900 shadow-xs dark:bg-[#1d2233] dark:text-white'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+          }`}
+        >
+          {item}
+        </button>
+      ))}
     </div>
   );
 }
@@ -168,11 +331,10 @@ export function PainelView({
 }: PainelViewProps) {
   const [range, setRange] = useState<RangeFilter>(getInitialRange);
   const [quoteRange, setQuoteRange] = useState<QuoteRangeFilter>('1D');
+  const [chartCurrency, setChartCurrency] = useState<ChartCurrency>(getInitialCurrency);
   const [chartReferenceTime, setChartReferenceTime] = useState<number | null>(null);
   const { isDark } = useAppTheme();
-  const chartColors = {
-    btc: isDark ? '#f7931a' : '#b45309',
-  };
+  const usdBrlForChart = Number.isFinite(quote.usdBrl) && quote.usdBrl > 0 ? quote.usdBrl : 1;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setChartReferenceTime(Date.now()), 0);
@@ -186,6 +348,14 @@ export function PainelView({
       return;
     }
   }, [range]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CURRENCY_STORAGE_KEY, chartCurrency);
+    } catch {
+      return;
+    }
+  }, [chartCurrency]);
 
   const chartData = useMemo(() => {
     if (range === '1D' || range === '1S') {
@@ -285,6 +455,21 @@ export function PainelView({
     return history.filter((point) => Date.parse(`${point.date}T23:59:59`) >= cutoff);
   }, [history, intradayHistory, quoteRange, chartReferenceTime]);
 
+  const quoteValueKey = chartCurrency === 'USD' ? 'btcUsd' : 'btcBrl';
+  const quoteYDomain = useMemo<[number, number]>(() => {
+    const values = quoteChartData
+      .map((point) => point[quoteValueKey])
+      .filter((value) => Number.isFinite(value));
+    if (values.length === 0) return [0, 1];
+
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const spread = max - min;
+    const padding = spread > 0 ? spread * 0.2 : Math.max(Math.abs(max) * 0.2, 1);
+    return [min - padding, max + padding];
+  }, [quoteChartData, quoteValueKey]);
+  const [quoteYMin, quoteYMax] = quoteYDomain;
+
   const formatEvolutionDate = (value: string) => {
     const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
     const date = new Date(dateOnly ? `${value}T12:00:00` : value);
@@ -304,14 +489,14 @@ export function PainelView({
     yMax > yMin ? Math.min(100, Math.max(0, ((yMax - currentCost) / (yMax - yMin)) * 100)) : 50;
   const evolutionChartSummary =
     firstChartPoint && latestChartPoint
-      ? `Gráfico de evolução para ${RANGE_LABELS[range]}. Entre ${formatEvolutionDate(firstChartPoint.date)} e ${formatEvolutionDate(latestChartPoint.date)}, o valor estimado da carteira passou de ${formatBrlCompact(firstChartPoint.btcValueBrl, hideValues)} para ${formatBrlCompact(latestChartPoint.btcValueBrl, hideValues)}; o custo de aquisição do saldo atual é ${formatBrlCompact(latestChartPoint.investedBrl, hideValues)} e o cenário equivalente no CDI é ${formatBrlCompact(latestChartPoint.cdiBrl, hideValues)}.`
+      ? `Gráfico de evolução para ${RANGE_LABELS[range]} em ${chartCurrency}. Entre ${formatEvolutionDate(firstChartPoint.date)} e ${formatEvolutionDate(latestChartPoint.date)}, o valor estimado da carteira passou de ${formatBrlAsChartAmountCompact(firstChartPoint.btcValueBrl, chartCurrency, usdBrlForChart, hideValues)} para ${formatBrlAsChartAmountCompact(latestChartPoint.btcValueBrl, chartCurrency, usdBrlForChart, hideValues)}; o custo de aquisição do saldo atual é ${formatBrlAsChartAmountCompact(latestChartPoint.investedBrl, chartCurrency, usdBrlForChart, hideValues)} e o cenário equivalente no CDI é ${formatBrlAsChartAmountCompact(latestChartPoint.cdiBrl, chartCurrency, usdBrlForChart, hideValues)}.`
       : 'Gráfico de evolução do valor estimado da carteira em Bitcoin, do custo de aquisição do saldo atual e de um cenário equivalente no CDI.';
   const firstQuotePoint = quoteChartData[0];
   const latestQuotePoint = quoteChartData[quoteChartData.length - 1];
   const quoteChartSummary =
     firstQuotePoint && latestQuotePoint
-      ? `Gráfico da cotação do Bitcoin em reais para ${QUOTE_RANGE_LABELS[quoteRange]}, de ${formatBrlCompact(firstQuotePoint.btcBrl, hideValues)} a ${formatBrlCompact(latestQuotePoint.btcBrl, hideValues)}.`
-      : 'Gráfico do histórico da cotação do Bitcoin em reais.';
+      ? `Gráfico da cotação do Bitcoin em ${chartCurrency} para ${QUOTE_RANGE_LABELS[quoteRange]}, de ${formatChartAmountCompact(chartCurrency === 'USD' ? firstQuotePoint.btcUsd : firstQuotePoint.btcBrl, chartCurrency, hideValues)} a ${formatChartAmountCompact(chartCurrency === 'USD' ? latestQuotePoint.btcUsd : latestQuotePoint.btcBrl, chartCurrency, hideValues)}.`
+      : `Gráfico do histórico da cotação do Bitcoin em ${chartCurrency}.`;
 
   const goalTargetBtc = primaryGoal?.targetBtc || 0.1;
   const goalPct =
@@ -539,32 +724,39 @@ export function PainelView({
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Compare o valor estimado da carteira com o custo da posição atual e o cenário
-              equivalente no CDI.
+              equivalente no CDI em {chartCurrency}.
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Período do gráfico de evolução"
-            className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start"
-          >
-            {RANGE_FILTERS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setRange(item)}
-                aria-label={RANGE_LABELS[item]}
-                aria-pressed={range === item}
-                title={RANGE_LABELS[item]}
-                className={`shrink-0 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
-                  range === item
-                    ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
+          <div className="flex max-w-full flex-wrap items-center gap-2 self-start">
+            <div
+              role="group"
+              aria-label="Período do gráfico de evolução"
+              className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.06] dark:bg-[#0d0f17]"
+            >
+              {RANGE_FILTERS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setRange(item)}
+                  aria-label={RANGE_LABELS[item]}
+                  aria-pressed={range === item}
+                  title={RANGE_LABELS[item]}
+                  className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
+                    range === item
+                      ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+            <CurrencyToggle
+              currency={chartCurrency}
+              onChange={setChartCurrency}
+              label="Moeda dos gráficos do Painel"
+            />
           </div>
         </div>
 
@@ -632,12 +824,24 @@ export function PainelView({
                     tickLine={false}
                     axisLine={false}
                     width={78}
-                    tickFormatter={(value: number) => formatBrlCompact(value, hideValues)}
+                    tickFormatter={(value: number) =>
+                      formatBrlAsChartAmountCompact(
+                        value,
+                        chartCurrency,
+                        usdBrlForChart,
+                        hideValues
+                      )
+                    }
                   />
                   <Tooltip
                     cursor={{ stroke: '#94A3B8', strokeDasharray: '4 4' }}
                     content={(props) => (
-                      <EvolutionChartTooltip {...props} hideValues={hideValues} />
+                      <EvolutionChartTooltip
+                        {...props}
+                        hideValues={hideValues}
+                        currency={chartCurrency}
+                        usdBrl={usdBrlForChart}
+                      />
                     )}
                   />
                   <Area
@@ -726,6 +930,8 @@ export function PainelView({
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               O custo de aquisição reflete o saldo após compras e vendas; não corresponde à soma
               bruta dos aportes. A comparação histórica é estimada conforme as cotações disponíveis.
+              {chartCurrency === 'USD' &&
+                ` Os valores em dólar usam a taxa USD/BRL atual (${usdBrlForChart.toFixed(4).replace('.', ',')}).`}
             </p>
             <details className="group rounded-lg border border-slate-200 dark:border-white/[0.08]">
               <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 focus-visible:outline-2 focus-visible:outline-amber-500">
@@ -734,7 +940,7 @@ export function PainelView({
               <div className="max-h-64 overflow-auto border-t border-slate-200 dark:border-white/[0.08]">
                 <table className="w-full min-w-[640px] text-left text-xs">
                   <caption className="sr-only">
-                    Valores por data do gráfico de evolução do patrimônio em Bitcoin
+                    Valores por data do gráfico de evolução do patrimônio em {chartCurrency}
                   </caption>
                   <thead className="sticky top-0 bg-slate-50 dark:bg-[#101726] text-slate-600 dark:text-slate-300">
                     <tr>
@@ -742,13 +948,13 @@ export function PainelView({
                         Data
                       </th>
                       <th scope="col" className="px-3 py-2 font-semibold">
-                        Carteira em Bitcoin
+                        Carteira em Bitcoin ({chartCurrency})
                       </th>
                       <th scope="col" className="px-3 py-2 font-semibold">
-                        Custo de aquisição do saldo
+                        Custo de aquisição do saldo ({chartCurrency})
                       </th>
                       <th scope="col" className="px-3 py-2 font-semibold">
-                        Cenário equivalente no CDI
+                        Cenário equivalente no CDI ({chartCurrency})
                       </th>
                     </tr>
                   </thead>
@@ -762,13 +968,28 @@ export function PainelView({
                           {formatEvolutionDate(point.date)}
                         </th>
                         <td className="px-3 py-2 font-mono-tabular">
-                          {formatBrlCompact(point.btcValueBrl, hideValues)}
+                          {formatBrlAsChartAmountCompact(
+                            point.btcValueBrl,
+                            chartCurrency,
+                            usdBrlForChart,
+                            hideValues
+                          )}
                         </td>
                         <td className="px-3 py-2 font-mono-tabular">
-                          {formatBrlCompact(point.investedBrl, hideValues)}
+                          {formatBrlAsChartAmountCompact(
+                            point.investedBrl,
+                            chartCurrency,
+                            usdBrlForChart,
+                            hideValues
+                          )}
                         </td>
                         <td className="px-3 py-2 font-mono-tabular">
-                          {formatBrlCompact(point.cdiBrl, hideValues)}
+                          {formatBrlAsChartAmountCompact(
+                            point.cdiBrl,
+                            chartCurrency,
+                            usdBrlForChart,
+                            hideValues
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -787,31 +1008,39 @@ export function PainelView({
               Cotação do Bitcoin
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Histórico de preço em reais, independente da evolução da sua carteira
+              Histórico de preço em {chartCurrency === 'BRL' ? 'reais' : 'dólares americanos'},
+              independente da evolução da sua carteira
             </p>
           </div>
-          <div
-            role="group"
-            aria-label="Período do gráfico de cotação"
-            className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0d0f17] border border-slate-200 dark:border-white/[0.06] self-start"
-          >
-            {(['1D', '1S'] as QuoteRangeFilter[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setQuoteRange(item)}
-                aria-pressed={quoteRange === item}
-                aria-label={QUOTE_RANGE_LABELS[item]}
-                title={QUOTE_RANGE_LABELS[item]}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
-                  quoteRange === item
-                    ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <div
+              role="group"
+              aria-label="Período do gráfico de cotação"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/[0.06] dark:bg-[#0d0f17]"
+            >
+              {(['1D', '1S'] as QuoteRangeFilter[]).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setQuoteRange(item)}
+                  aria-pressed={quoteRange === item}
+                  aria-label={QUOTE_RANGE_LABELS[item]}
+                  title={QUOTE_RANGE_LABELS[item]}
+                  className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
+                    quoteRange === item
+                      ? 'bg-white dark:bg-[#1d2233] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+            <CurrencyToggle
+              currency={chartCurrency}
+              onChange={setChartCurrency}
+              label="Moeda dos gráficos do Painel"
+            />
           </div>
         </div>
         {quoteChartData.length === 0 ? (
@@ -841,13 +1070,14 @@ export function PainelView({
                 >
                   <defs>
                     <linearGradient id="stackrQuoteArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={chartColors.btc} stopOpacity={0.3} />
-                      <stop offset="95%" stopColor={chartColors.btc} stopOpacity={0.02} />
+                      <stop offset="0%" stopColor={BTC_CHART_COLOR} stopOpacity={0.24} />
+                      <stop offset="100%" stopColor={BTC_CHART_COLOR} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
-                    stroke={isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0'}
+                    stroke="#94A3B8"
                     strokeDasharray="3 3"
+                    strokeOpacity={0.18}
                     vertical={false}
                   />
                   <XAxis
@@ -865,44 +1095,58 @@ export function PainelView({
                     minTickGap={24}
                   />
                   <YAxis
-                    stroke="#64748b"
+                    domain={[quoteYMin, quoteYMax]}
+                    stroke="#64748B"
                     tick={{ fontSize: 11, fontFamily: 'JetBrains Mono' }}
                     tickLine={false}
                     axisLine={false}
-                    width={72}
+                    width={84}
                     tickFormatter={(value: number) =>
-                      hideValues ? 'R$ •••' : formatBrlCompact(value)
+                      formatChartAmountCompact(value, chartCurrency, hideValues)
                     }
                   />
                   <Tooltip
-                    labelFormatter={(value) =>
-                      new Date(String(value)).toLocaleString('pt-BR', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        ...(quoteRange === '1D' ? { hour: '2-digit', minute: '2-digit' } : {}),
-                      })
-                    }
-                    contentStyle={{
-                      backgroundColor: isDark ? '#0d0f17' : '#ffffff',
-                      borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#e2e8f0',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                      color: isDark ? '#f8fafc' : '#0f172a',
-                    }}
-                    formatter={(value) => [
-                      formatBrlCompact(Number(value ?? 0), hideValues),
-                      'Bitcoin (BTC)',
-                    ]}
+                    cursor={{ stroke: '#94A3B8', strokeDasharray: '4 4' }}
+                    content={(props) => (
+                      <QuoteChartTooltip
+                        {...props}
+                        hideValues={hideValues}
+                        currency={chartCurrency}
+                        range={quoteRange}
+                      />
+                    )}
                   />
                   <Area
                     type="monotone"
-                    dataKey="btcBrl"
+                    dataKey={quoteValueKey}
                     name="Bitcoin (BTC)"
-                    stroke={chartColors.btc}
+                    baseValue={quoteYMin}
+                    stroke={BTC_CHART_COLOR}
                     strokeWidth={2.5}
                     fill="url(#stackrQuoteArea)"
-                    dot={false}
-                    activeDot={{ r: 5, fill: chartColors.btc }}
+                    dot={(props) => {
+                      if (
+                        props.index !== quoteChartData.length - 1 ||
+                        typeof props.cx !== 'number' ||
+                        typeof props.cy !== 'number'
+                      ) {
+                        return null;
+                      }
+
+                      return (
+                        <g>
+                          <circle
+                            cx={props.cx}
+                            cy={props.cy}
+                            r={8}
+                            fill={BTC_CHART_COLOR}
+                            fillOpacity={0.2}
+                          />
+                          <circle cx={props.cx} cy={props.cy} r={4} fill={BTC_CHART_COLOR} />
+                        </g>
+                      );
+                    }}
+                    activeDot={false}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -911,8 +1155,21 @@ export function PainelView({
               {quoteRange === '1D'
                 ? 'Variação intradiária com dados históricos de mercado.'
                 : 'Cotação diária dos últimos sete dias disponíveis.'}{' '}
-              Fonte: CoinGecko.
+              A série {chartCurrency} usa preços nativos BTC/{chartCurrency}. Fonte: CoinGecko.
             </p>
+            <div
+              role="group"
+              aria-label="Legenda do gráfico de cotação"
+              className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700 dark:text-slate-300"
+            >
+              <span className="inline-flex items-center gap-2">
+                <span
+                  className="inline-block w-4 border-t-2 border-solid border-[#F7931A]"
+                  aria-hidden="true"
+                />
+                Bitcoin (BTC) · {chartCurrency}
+              </span>
+            </div>
           </>
         )}
       </Card>
