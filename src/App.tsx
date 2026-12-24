@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   Bell,
+  CircleDollarSign,
   Compass,
   Droplets,
   Eye,
@@ -26,6 +27,7 @@ import {
   HistoricalPricePoint,
   MarketQuote,
   OnChainTxRecord,
+  SellTranche,
   StackrSettings,
   StackrWorkspaceState,
 } from './types/bitcoin';
@@ -60,11 +62,20 @@ import { FiscalBrazilView } from './components/FiscalBrazilView';
 import { MetasView } from './components/MetasView';
 import { NumerosView } from './components/NumerosView';
 import { PainelView } from './components/PainelView';
+import { PlanoRealizacaoView } from './components/PlanoRealizacaoView';
 import { PlanModal } from './components/PlanModal';
 import { ThemeSwitch } from './components/ThemeSwitch';
 
 export type BitCofreTab =
-  'painel' | 'entries' | 'wallets' | 'buckets' | 'numbers' | 'goals' | 'fiscal' | 'settings';
+  | 'painel'
+  | 'entries'
+  | 'wallets'
+  | 'buckets'
+  | 'realization'
+  | 'numbers'
+  | 'goals'
+  | 'fiscal'
+  | 'settings';
 
 interface ToastItem {
   id: string;
@@ -81,6 +92,7 @@ const NAV_ITEMS: Array<{
   { id: 'entries', label: 'Aportes', icon: ListChecks },
   { id: 'wallets', label: 'Carteiras', icon: Wallet },
   { id: 'buckets', label: 'Colchão e baldes', icon: Droplets },
+  { id: 'realization', label: 'Plano de realização', icon: CircleDollarSign },
   { id: 'numbers', label: 'Números', icon: BarChart3 },
   { id: 'goals', label: 'Metas', icon: Target },
   { id: 'fiscal', label: 'IR & DARF / DeCripto', icon: Landmark },
@@ -92,6 +104,7 @@ const TAB_TITLES: Record<BitCofreTab, string> = {
   entries: 'Aportes',
   wallets: 'Carteiras',
   buckets: 'Colchão e baldes',
+  realization: 'Plano de realização',
   numbers: 'Números',
   goals: 'Metas',
   fiscal: 'IR Anual, DARF 4600 & DeCripto',
@@ -333,6 +346,8 @@ export function App() {
         cushionMovements: workspace.cushionMovements,
         buckets: workspace.buckets,
         settings: workspace.settings,
+        sellTranches: workspace.sellTranches,
+        dcaPlan: workspace.dcaPlan,
       }),
     [workspace, quote, history, earliestEntryDate, cdiHistory]
   );
@@ -607,6 +622,10 @@ export function App() {
     pushToast('Faixas dos baldes atualizadas.', 'success');
   };
 
+  const handleUpdateTranches = (nextTranches: SellTranche[]) => {
+    setWorkspace((prev) => ({ ...prev, sellTranches: nextTranches }));
+  };
+
   const handleExecuteBucketBuy = (bucket: BucketTier, amountBrl: number) => {
     if (amountBrl <= 0) return;
     const today = new Date().toISOString().slice(0, 10);
@@ -729,9 +748,11 @@ export function App() {
             const badgeCount =
               item.id === 'buckets'
                 ? engine.unlockedBucketsCount
-                : item.id === 'fiscal'
-                  ? fiscalAlertsCount
-                  : 0;
+                : item.id === 'realization'
+                  ? engine.triggeredTranchesCount
+                  : item.id === 'fiscal'
+                    ? fiscalAlertsCount
+                    : 0;
             return (
               <button
                 key={item.id}
@@ -740,7 +761,7 @@ export function App() {
                 onClick={() => {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
-                  if (tourRun) {
+                  if (tourRun && item.id !== 'realization') {
                     jumpToTourTab(item.id);
                   }
                 }}
@@ -1026,6 +1047,21 @@ export function App() {
                 onUpdateCustomAth={(ath) =>
                   handleUpdateSettings({ ...workspace.settings, customAthBrl: ath })
                 }
+              />
+            </section>
+          )}
+
+          {activeTab === 'realization' && (
+            <section data-tour="view-realization">
+              <PlanoRealizacaoView
+                engine={engine}
+                quote={quote}
+                history={history}
+                dcaPlan={workspace.dcaPlan}
+                settings={workspace.settings}
+                tranches={workspace.sellTranches}
+                hideValues={hideValues}
+                onUpdateTranches={handleUpdateTranches}
               />
             </section>
           )}
