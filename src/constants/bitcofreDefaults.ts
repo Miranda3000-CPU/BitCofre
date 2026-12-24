@@ -3,6 +3,7 @@ import {
   BucketTier,
   DcaPlan,
   MarketQuote,
+  SellTranche,
   StackrSettings,
   StackrWorkspaceState,
 } from '../types/bitcoin';
@@ -54,6 +55,33 @@ export const DEFAULT_BUCKETS: BucketTier[] = [
   },
 ];
 
+export const DEFAULT_SELL_TRANCHES: SellTranche[] = [
+  {
+    id: 'tranche-50',
+    label: 'Tranche 1 · +50% sobre o médio',
+    kind: 'avg_multiple',
+    gainPercent: 50,
+    sellPercent: 25,
+    alertEnabled: true,
+  },
+  {
+    id: 'tranche-100',
+    label: 'Tranche 2 · +100% sobre o médio',
+    kind: 'avg_multiple',
+    gainPercent: 100,
+    sellPercent: 25,
+    alertEnabled: true,
+  },
+  {
+    id: 'tranche-ath',
+    label: 'Tranche 3 · Novo recorde (ATH)',
+    kind: 'ath',
+    gainPercent: 0,
+    sellPercent: 25,
+    alertEnabled: true,
+  },
+];
+
 export const DEFAULT_GOALS: BitcoinGoal[] = [
   {
     id: 'goal-01',
@@ -97,6 +125,7 @@ export const DEFAULT_WORKSPACE_STATE: StackrWorkspaceState = {
   wallets: [],
   cushionMovements: [],
   buckets: DEFAULT_BUCKETS,
+  sellTranches: DEFAULT_SELL_TRANCHES,
   goals: DEFAULT_GOALS,
   settings: DEFAULT_SETTINGS,
 };

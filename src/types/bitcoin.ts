@@ -74,6 +74,46 @@ export interface BucketTier {
   executedAt?: string;
 }
 
+export type SellTrancheKind = 'avg_multiple' | 'ath';
+
+export interface SellTranche {
+  id: string;
+  label: string;
+  kind: SellTrancheKind;
+  /** Ganho sobre o preço médio que dispara a tranche (kind = 'avg_multiple'). */
+  gainPercent: number;
+  /** Percentual da posição atual a vender nesta tranche. */
+  sellPercent: number;
+  alertEnabled: boolean;
+  executedAt?: string;
+}
+
+export type CycleZone = 'acumulacao_forte' | 'dca_normal' | 'reduzir_aportes' | 'euforia';
+
+export interface RealizationTrancheResult {
+  tranche: SellTranche;
+  triggerPriceBrl: number;
+  triggered: boolean;
+  /** Percentual efetivo após limitar a soma das tranches a 100% da posição. */
+  effectiveSellPercent: number;
+  btcToSell: number;
+  satsToSell: number;
+  estimatedBrl: number;
+  cumulativeRecoveredBrl: number;
+  cumulativeRecoveredPctOfPrincipal: number;
+}
+
+export interface ScenarioRow {
+  annualRatePct: number;
+  years: number;
+  investedBrl: number;
+  btcFinalBrl: number;
+  btcProfitBrl: number;
+  cdiFinalBrl: number;
+  cdiProfitBrl: number;
+  diffBrl: number;
+}
+
 export interface BitcoinGoal {
   id: string;
   title: string;
@@ -122,6 +162,7 @@ export interface StackrWorkspaceState {
   wallets: BitcoinWallet[];
   cushionMovements: LiquidityMovement[];
   buckets: BucketTier[];
+  sellTranches: SellTranche[];
   goals: BitcoinGoal[];
   settings: StackrSettings;
 }
@@ -155,10 +196,10 @@ export interface DcaConsistencyYear {
 
 export interface StackrAlert {
   id: string;
-  kind: 'bucket' | 'wallet' | 'fiscal';
+  kind: 'bucket' | 'wallet' | 'fiscal' | 'realization';
   title: string;
   description: string;
-  actionTab: 'buckets' | 'wallets' | 'fiscal';
+  actionTab: 'buckets' | 'wallets' | 'fiscal' | 'realization';
 }
 
 export interface MonthlyFiscalRecord {
@@ -219,6 +260,10 @@ export interface BitcoinEngineResult {
   effectiveAthBrl: number;
   drawdownFromAthPct: number;
   unlockedBucketsCount: number;
+  cycleZone: CycleZone;
+  realizationTranches: RealizationTrancheResult[];
+  triggeredTranchesCount: number;
+  scenarioRows: ScenarioRow[];
   evolutionSeries: EvolutionPoint[];
   yearlyMetrics: YearlyMetric[];
   dcaConsistency: DcaConsistencyYear[];

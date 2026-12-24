@@ -3,7 +3,7 @@ import {
   DEFAULT_WORKSPACE_STATE,
   SATS_PER_BTC,
 } from '../constants/bitcofreDefaults';
-import { BitcoinEntry, MarketQuote, StackrWorkspaceState } from '../types/bitcoin';
+import { BitcoinEntry, MarketQuote, SellTranche, StackrWorkspaceState } from '../types/bitcoin';
 
 const STORAGE_WORKSPACE_KEY = 'bitcofre_workspace_v1';
 const STORAGE_QUOTE_KEY = 'bitcofre_quote_v1';
@@ -23,6 +23,21 @@ const LEGACY_KEYS = [
   'stackr_theme_v1',
   'stackr_tour_seen_v1',
 ];
+
+/** Migração segura: workspaces antigos não têm sellTranches; usa os padrões. */
+function normalizeSellTranches(raw: unknown): SellTranche[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_WORKSPACE_STATE.sellTranches;
+  }
+  const valid = raw.filter(
+    (t): t is SellTranche =>
+      !!t &&
+      typeof t === 'object' &&
+      typeof (t as SellTranche).id === 'string' &&
+      typeof (t as SellTranche).sellPercent === 'number'
+  );
+  return valid.length > 0 ? valid : DEFAULT_WORKSPACE_STATE.sellTranches;
+}
 
 export function loadWorkspaceState(): StackrWorkspaceState {
   try {
@@ -50,6 +65,7 @@ export function loadWorkspaceState(): StackrWorkspaceState {
         Array.isArray(parsed.buckets) && parsed.buckets.length > 0
           ? parsed.buckets
           : DEFAULT_WORKSPACE_STATE.buckets,
+      sellTranches: normalizeSellTranches(parsed.sellTranches),
       goals:
         Array.isArray(parsed.goals) && parsed.goals.length > 0
           ? parsed.goals
@@ -142,6 +158,7 @@ export function parseWorkspaceJsonFile(rawText: string): StackrWorkspaceState {
       Array.isArray(parsed.buckets) && parsed.buckets.length > 0
         ? parsed.buckets
         : DEFAULT_WORKSPACE_STATE.buckets,
+    sellTranches: normalizeSellTranches(parsed.sellTranches),
     goals:
       Array.isArray(parsed.goals) && parsed.goals.length > 0
         ? parsed.goals

@@ -1,10 +1,17 @@
-import { BRAZIL_FISCAL_LIMITS, SATS_PER_BTC } from '../constants/bitcofreDefaults';
+import {
+  BRAZIL_FISCAL_LIMITS,
+  DEFAULT_DCA_PLAN,
+  DEFAULT_SELL_TRANCHES,
+  SATS_PER_BTC,
+} from '../constants/bitcofreDefaults';
+import { computeCycleZone, computeRealizationTranches, simulateScenarios } from './realizationPlan';
 import {
   AnnualIrpfSummary,
   BitcoinEngineResult,
   BitcoinEntry,
   BitcoinWallet,
   BucketTier,
+  DcaPlan,
   DcaConsistencyYear,
   EvolutionPoint,
   HistoricalCdiPoint,
@@ -12,6 +19,7 @@ import {
   LiquidityMovement,
   MarketQuote,
   MonthlyFiscalRecord,
+  SellTranche,
   StackrAlert,
   StackrSettings,
   TaxVenue,
@@ -189,9 +197,13 @@ export function runBitcoinEngine(params: {
   cushionMovements: LiquidityMovement[];
   buckets: BucketTier[];
   settings: StackrSettings;
+  sellTranches?: SellTranche[];
+  dcaPlan?: DcaPlan;
 }): BitcoinEngineResult {
   const { entries, quote, history, cdiHistory, wallets, cushionMovements, buckets, settings } =
     params;
+  const sellTranches = params.sellTranches ?? DEFAULT_SELL_TRANCHES;
+  const dcaPlan = params.dcaPlan ?? DEFAULT_DCA_PLAN;
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
   const todayIso = new Date().toISOString().slice(0, 10);
   const currentYearStr = todayIso.slice(0, 4);
@@ -620,6 +632,23 @@ export function runBitcoinEngine(params: {
     (b) => drawdownFromAthPct >= b.drawdownPercent && !b.executedAt
   );
 
+  // Plano de Realização: zona do ciclo, tranches de venda e cenários
+  const cycleZone = computeCycleZone(drawdownFromAthPct);
+  const realizationTranches = computeRealizationTranches({
+    tranches: sellTranches,
+    currentBtc,
+    avgPriceBrl,
+    principalBrl: remainingCostBrl,
+    currentPriceBrl: quote.btcBrl,
+    athBrl: effectiveAthBrl,
+  });
+  const triggeredTranches = realizationTranches.filter((r) => r.triggered);
+  const monthlyBtcBrl = Math.max(0, dcaPlan.monthlyBrl) * (Math.max(0, dcaPlan.btcPercent) / 100);
+  const scenarioRows = simulateScenarios({
+    monthlyBrl: monthlyBtcBrl,
+    cdiAnnualPercent: settings.annualCdiPercent,
+  });
+
   // Active alerts (unlocked buckets + unsynced wallet receives + DARF/DeCripto alerts)
   const activeAlerts: StackrAlert[] = [];
   if (settings.alertsEnabled) {
@@ -631,6 +660,17 @@ export function runBitcoinEngine(params: {
           title: `${bucket.label} liberado`,
           description: `BTC está ${drawdownFromAthPct.toFixed(1)}% abaixo da máxima (gatilho -${bucket.drawdownPercent}%).`,
           actionTab: 'buckets',
+        });
+      }
+    }
+    for (const result of triggeredTranches) {
+      if (result.tranche.alertEnabled) {
+        activeAlerts.push({
+          id: `alert-${result.tranche.id}`,
+          kind: 'realization',
+          title: `${result.tranche.label} atingida`,
+          description: `BTC alcançou o preço-gatilho de R$ ${result.triggerPriceBrl.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}. Venda planejada: ${result.effectiveSellPercent}% da posição.`,
+          actionTab: 'realization',
         });
       }
     }
@@ -697,6 +737,10 @@ export function runBitcoinEngine(params: {
     effectiveAthBrl,
     drawdownFromAthPct,
     unlockedBucketsCount: unlockedBuckets.length,
+    cycleZone,
+    realizationTranches,
+    triggeredTranchesCount: triggeredTranches.length,
+    scenarioRows,
     evolutionSeries,
     yearlyMetrics,
     dcaConsistency,
