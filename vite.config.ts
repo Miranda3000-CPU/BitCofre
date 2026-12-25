@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => {
         apply: 'build',
         transformIndexHtml(html: string): string {
           if (!publicOrigin) return html;
+          // index.html já traz canonical/OG absolutos de produção; não duplicar.
+          if (html.includes('property="og:image"')) return html;
 
           const canonicalUrl = `${publicOrigin}/`;
           const socialImageUrl = `${publicOrigin}/assets/bitcofre-social.png`;
