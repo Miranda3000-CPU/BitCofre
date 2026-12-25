@@ -79,7 +79,9 @@ npm run dev
 
 O HTML inicial inclui uma apresentação pública do BitCofre, metadados em português e dados estruturados básicos. O conteúdo descreve o produto, não inclui histórico, endereços de carteiras ou dados salvos no navegador. O aplicativo possui abas internas em uma única URL; elas não são páginas públicas independentes.
 
-O arquivo `public/llms.txt` oferece um índice informativo opcional para agentes de IA. Ele não é um padrão universal de ranqueamento nem garante citação. Para publicar canonical, URLs absolutas de compartilhamento e `sitemap.xml`, configure `SITE_URL` com a origem HTTPS pública real no ambiente de build. Sem essa variável, esses endereços são omitidos intencionalmente para evitar declarar um domínio incorreto. `robots.txt` e `llms.txt` são incluídos no build estático.
+O arquivo `public/llms.txt` oferece um índice informativo opcional para agentes de IA. Ele não é um padrão universal de ranqueamento nem garante citação. O `index.html` traz canonical e metadados Open Graph/Twitter absolutos de `https://bitcofre.jeielmiranda.com.br/` com o banner `public/assets/bitcofre-social.png` (1200×630), para o link compartilhado exibir título, descrição e imagem. Para gerar também `sitemap.xml` e `robots.txt` com a origem pública, configure `SITE_URL` com a origem HTTPS real no ambiente de build.
+
+O BitCofre é um **PWA instalável**: `public/manifest.webmanifest` + service worker (`public/sw.js`, registrado só em produção) com cache do app shell para abertura offline; APIs de preço/on-chain e o Analytics nunca são cacheados. Os ícones PNG são gerados em `predev`/`build` por `scripts/generate-pwa-icons.mjs` a partir da geometria do logo. A medição de audiência usa o **Vercel Analytics** (`@vercel/analytics/react`, variante React do projeto Vite) apenas com pageviews — nenhum dado financeiro ou de carteira sai do navegador.
 
 ---
 
