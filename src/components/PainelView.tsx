@@ -30,6 +30,7 @@ import {
   formatUsd,
 } from '../utils/bitcoinFormatters';
 import { Card } from './ui/Card';
+import { PainelChartsExtra } from './PainelChartsExtra';
 import { Button } from './ui/Button';
 import { useAppTheme } from '../hooks/useAppTheme';
 
@@ -1173,6 +1174,15 @@ export function PainelView({
           </>
         )}
       </Card>
+
+      {/* Gráficos complementares: cada um responde a uma pergunta distinta */}
+      <PainelChartsExtra
+        entries={entries}
+        history={history}
+        quote={quote}
+        primaryGoal={primaryGoal}
+        hideValues={hideValues}
+      />
     </div>
   );
 }

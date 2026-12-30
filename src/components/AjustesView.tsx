@@ -88,9 +88,9 @@ export function AjustesView({
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
               O BitCofre salva seus lançamentos, carteiras conectadas, metas, baldes e cálculos
-              fiscais localmente no navegador (<code className="font-mono">localStorage</code>) —
-              nada é enviado para a nuvem. Exporte um backup em JSON sempre que quiser guardar uma
-              cópia.
+              fiscais localmente no navegador (<code className="font-mono">IndexedDB</code>, com
+              espelho de segurança no <code className="font-mono">localStorage</code>) — nada é
+              enviado para a nuvem. Exporte um backup em JSON sempre que quiser guardar uma cópia.
             </p>
           </div>
         </div>
