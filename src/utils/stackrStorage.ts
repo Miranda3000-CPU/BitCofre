@@ -4,12 +4,17 @@ import {
   SATS_PER_BTC,
 } from '../constants/bitcofreDefaults';
 import { BitcoinEntry, MarketQuote, SellTranche, StackrWorkspaceState } from '../types/bitcoin';
+import { BitCofreRepository, indexedDbRepository } from './indexedDbStorage';
 
 const STORAGE_WORKSPACE_KEY = 'bitcofre_workspace_v1';
 const STORAGE_QUOTE_KEY = 'bitcofre_quote_v1';
 const STORAGE_PRIVACY_KEY = 'bitcofre_privacy_v1';
 
 const PREVIOUS_STACKR_KEY = 'stackr_workspace_v1';
+const STORAGE_WORKSPACE_SAVED_AT_KEY = 'bitcofre_workspace_saved_at_v1';
+export const STORAGE_WORKSPACE_BACKUP_KEY = 'bitcofre_workspace_v1:backup-pre-idb';
+const QUOTE_CACHE_KEY = 'market-quote';
+const QUOTE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const LEGACY_KEYS = [
   'criptofisco_transactions_v1',
@@ -39,6 +44,32 @@ function normalizeSellTranches(raw: unknown): SellTranche[] {
   return valid.length > 0 ? valid : DEFAULT_WORKSPACE_STATE.sellTranches;
 }
 
+/** Normaliza um workspace parcial/antigo para o formato atual (função pura). */
+export function normalizeWorkspaceState(
+  parsed: Partial<StackrWorkspaceState>
+): StackrWorkspaceState {
+  return {
+    version: 1,
+    entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+    dcaPlan: parsed.dcaPlan || DEFAULT_WORKSPACE_STATE.dcaPlan,
+    wallets: Array.isArray(parsed.wallets) ? parsed.wallets : [],
+    cushionMovements: Array.isArray(parsed.cushionMovements) ? parsed.cushionMovements : [],
+    buckets:
+      Array.isArray(parsed.buckets) && parsed.buckets.length > 0
+        ? parsed.buckets
+        : DEFAULT_WORKSPACE_STATE.buckets,
+    sellTranches: normalizeSellTranches(parsed.sellTranches),
+    goals:
+      Array.isArray(parsed.goals) && parsed.goals.length > 0
+        ? parsed.goals
+        : DEFAULT_WORKSPACE_STATE.goals,
+    settings: {
+      ...DEFAULT_WORKSPACE_STATE.settings,
+      ...(parsed.settings || {}),
+    },
+  };
+}
+
 export function loadWorkspaceState(): StackrWorkspaceState {
   try {
     for (const k of LEGACY_KEYS) {
@@ -54,38 +85,110 @@ export function loadWorkspaceState(): StackrWorkspaceState {
       }
     }
     if (!raw) return DEFAULT_WORKSPACE_STATE;
-    const parsed = JSON.parse(raw) as Partial<StackrWorkspaceState>;
-    return {
-      version: 1,
-      entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-      dcaPlan: parsed.dcaPlan || DEFAULT_WORKSPACE_STATE.dcaPlan,
-      wallets: Array.isArray(parsed.wallets) ? parsed.wallets : [],
-      cushionMovements: Array.isArray(parsed.cushionMovements) ? parsed.cushionMovements : [],
-      buckets:
-        Array.isArray(parsed.buckets) && parsed.buckets.length > 0
-          ? parsed.buckets
-          : DEFAULT_WORKSPACE_STATE.buckets,
-      sellTranches: normalizeSellTranches(parsed.sellTranches),
-      goals:
-        Array.isArray(parsed.goals) && parsed.goals.length > 0
-          ? parsed.goals
-          : DEFAULT_WORKSPACE_STATE.goals,
-      settings: {
-        ...DEFAULT_WORKSPACE_STATE.settings,
-        ...(parsed.settings || {}),
-      },
-    };
+    return normalizeWorkspaceState(JSON.parse(raw) as Partial<StackrWorkspaceState>);
   } catch {
     return DEFAULT_WORKSPACE_STATE;
   }
 }
 
-export function saveWorkspaceState(state: StackrWorkspaceState): void {
+export type WorkspaceSourceDecision = 'indexeddb' | 'migrate-local' | 'empty';
+
+/**
+ * Decide a fonte do workspace comparando os carimbos de gravação (função pura).
+ * O localStorage é espelho/fallback: se ele estiver mais novo que o IndexedDB
+ * (ex.: gravação anterior no IndexedDB falhou), ele vence e é remigrado.
+ */
+export function decideWorkspaceSource(input: {
+  indexedDbSavedAt: number | null;
+  localSavedAt: number;
+  hasLocalWorkspace: boolean;
+}): WorkspaceSourceDecision {
+  if (
+    input.indexedDbSavedAt !== null &&
+    (!input.hasLocalWorkspace || input.indexedDbSavedAt >= input.localSavedAt)
+  ) {
+    return 'indexeddb';
+  }
+  if (input.hasLocalWorkspace) return 'migrate-local';
+  return 'empty';
+}
+
+function localWorkspaceSavedAt(): number {
+  try {
+    return Number(localStorage.getItem(STORAGE_WORKSPACE_SAVED_AT_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Carrega o workspace do IndexedDB, migrando o localStorage na primeira
+ * abertura. A migração só grava o backup `:backup-pre-idb` depois de
+ * confirmar a escrita no IndexedDB (releitura com contagens iguais) e nunca
+ * apaga a chave original, que segue como espelho/fallback. Se o IndexedDB
+ * falhar, retorna o estado do localStorage sem travar a UI.
+ */
+export async function loadWorkspaceStateAsync(
+  repository: BitCofreRepository = indexedDbRepository
+): Promise<StackrWorkspaceState> {
+  const localState = loadWorkspaceState();
+  let rawLocal: string | null;
+  try {
+    rawLocal = localStorage.getItem(STORAGE_WORKSPACE_KEY);
+  } catch {
+    rawLocal = null;
+  }
+  try {
+    const stored = await repository.loadWorkspace();
+    const decision = decideWorkspaceSource({
+      indexedDbSavedAt: stored ? stored.savedAt : null,
+      localSavedAt: localWorkspaceSavedAt(),
+      hasLocalWorkspace: !!rawLocal,
+    });
+    if (decision === 'indexeddb' && stored) {
+      return normalizeWorkspaceState(stored.state);
+    }
+    if (decision === 'migrate-local' && rawLocal) {
+      const savedAt = localWorkspaceSavedAt() || Date.now();
+      await repository.saveWorkspace(localState, savedAt);
+      const verify = await repository.loadWorkspace();
+      if (
+        verify &&
+        verify.state.entries.length === localState.entries.length &&
+        verify.state.wallets.length === localState.wallets.length
+      ) {
+        try {
+          if (!localStorage.getItem(STORAGE_WORKSPACE_BACKUP_KEY)) {
+            localStorage.setItem(STORAGE_WORKSPACE_BACKUP_KEY, rawLocal);
+          }
+          localStorage.setItem(STORAGE_WORKSPACE_SAVED_AT_KEY, String(savedAt));
+        } catch {
+          // Backup é proteção extra; a cópia confirmada está no IndexedDB.
+        }
+      }
+      return localState;
+    }
+    return stored ? normalizeWorkspaceState(stored.state) : localState;
+  } catch {
+    return localState;
+  }
+}
+
+export function saveWorkspaceState(
+  state: StackrWorkspaceState,
+  repository: BitCofreRepository = indexedDbRepository
+): void {
+  const savedAt = Date.now();
   try {
     localStorage.setItem(STORAGE_WORKSPACE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_WORKSPACE_SAVED_AT_KEY, String(savedAt));
   } catch {
-    // ignore storage errors
+    // Espelho local é fallback; o IndexedDB abaixo é a fonte principal.
   }
+  void repository.saveWorkspace(state, savedAt).catch(() => {
+    // Falha no IndexedDB: o espelho no localStorage mantém o dado e a
+    // próxima abertura remigra por estar com carimbo mais novo.
+  });
 }
 
 export function loadStoredQuote(): MarketQuote {
@@ -102,12 +205,28 @@ export function loadStoredQuote(): MarketQuote {
   return DEFAULT_MARKET_QUOTE;
 }
 
-export function saveStoredQuote(quote: MarketQuote): void {
+export function saveStoredQuote(
+  quote: MarketQuote,
+  repository: BitCofreRepository = indexedDbRepository
+): void {
   try {
     localStorage.setItem(STORAGE_QUOTE_KEY, JSON.stringify(quote));
   } catch {
     // ignore
   }
+  void repository.saveCache(QUOTE_CACHE_KEY, quote, QUOTE_CACHE_TTL_MS).catch(() => {});
+}
+
+export async function loadStoredQuoteAsync(
+  repository: BitCofreRepository = indexedDbRepository
+): Promise<MarketQuote> {
+  try {
+    const cached = await repository.loadCache<MarketQuote>(QUOTE_CACHE_KEY);
+    if (cached && typeof cached.btcBrl === 'number' && cached.btcBrl > 0) return cached;
+  } catch {
+    // cai para o localStorage
+  }
+  return loadStoredQuote();
 }
 
 export function loadPrivacyMode(): boolean {
@@ -118,12 +237,28 @@ export function loadPrivacyMode(): boolean {
   }
 }
 
-export function savePrivacyMode(enabled: boolean): void {
+export function savePrivacyMode(
+  enabled: boolean,
+  repository: BitCofreRepository = indexedDbRepository
+): void {
   try {
     localStorage.setItem(STORAGE_PRIVACY_KEY, enabled ? 'true' : 'false');
   } catch {
     // ignore
   }
+  void repository.saveSetting('privacy-mode', enabled).catch(() => {});
+}
+
+export async function loadPrivacyModeAsync(
+  repository: BitCofreRepository = indexedDbRepository
+): Promise<boolean> {
+  try {
+    const stored = await repository.loadSetting<boolean>('privacy-mode');
+    if (typeof stored === 'boolean') return stored;
+  } catch {
+    // cai para o localStorage
+  }
+  return loadPrivacyMode();
 }
 
 export function exportWorkspaceJsonFile(state: StackrWorkspaceState): void {
@@ -148,26 +283,7 @@ export function parseWorkspaceJsonFile(rawText: string): StackrWorkspaceState {
   if (!parsed || !Array.isArray(parsed.entries)) {
     throw new Error('Arquivo JSON inválido. Use um backup exportado pelo BitCofre.');
   }
-  return {
-    version: 1,
-    entries: parsed.entries,
-    dcaPlan: parsed.dcaPlan || DEFAULT_WORKSPACE_STATE.dcaPlan,
-    wallets: Array.isArray(parsed.wallets) ? parsed.wallets : [],
-    cushionMovements: Array.isArray(parsed.cushionMovements) ? parsed.cushionMovements : [],
-    buckets:
-      Array.isArray(parsed.buckets) && parsed.buckets.length > 0
-        ? parsed.buckets
-        : DEFAULT_WORKSPACE_STATE.buckets,
-    sellTranches: normalizeSellTranches(parsed.sellTranches),
-    goals:
-      Array.isArray(parsed.goals) && parsed.goals.length > 0
-        ? parsed.goals
-        : DEFAULT_WORKSPACE_STATE.goals,
-    settings: {
-      ...DEFAULT_WORKSPACE_STATE.settings,
-      ...(parsed.settings || {}),
-    },
-  };
+  return normalizeWorkspaceState(parsed);
 }
 
 export function exportAportesCsv(entries: BitcoinEntry[]): void {

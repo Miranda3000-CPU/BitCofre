@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   Bell,
+  Calculator,
   CircleDollarSign,
   Compass,
   Droplets,
@@ -43,8 +44,11 @@ import {
 import { classifyBitcoinDescriptor, syncBitcoinWalletOnChain } from './utils/bitcoinWallet';
 import {
   loadPrivacyMode,
+  loadPrivacyModeAsync,
   loadStoredQuote,
+  loadStoredQuoteAsync,
   loadWorkspaceState,
+  loadWorkspaceStateAsync,
   savePrivacyMode,
   saveStoredQuote,
   saveWorkspaceState,
@@ -63,6 +67,7 @@ import { MetasView } from './components/MetasView';
 import { NumerosView } from './components/NumerosView';
 import { PainelView } from './components/PainelView';
 import { PlanoRealizacaoView } from './components/PlanoRealizacaoView';
+import { SimuladorDcaView } from './components/SimuladorDcaView';
 import { PlanModal } from './components/PlanModal';
 import { ThemeSwitch } from './components/ThemeSwitch';
 
@@ -72,6 +77,7 @@ export type BitCofreTab =
   | 'wallets'
   | 'buckets'
   | 'realization'
+  | 'simulator'
   | 'numbers'
   | 'goals'
   | 'fiscal'
@@ -93,6 +99,7 @@ const NAV_ITEMS: Array<{
   { id: 'wallets', label: 'Carteiras', icon: Wallet },
   { id: 'buckets', label: 'Colchão e baldes', icon: Droplets },
   { id: 'realization', label: 'Plano de realização', icon: CircleDollarSign },
+  { id: 'simulator', label: 'Simulador DCA', icon: Calculator },
   { id: 'numbers', label: 'Números', icon: BarChart3 },
   { id: 'goals', label: 'Metas', icon: Target },
   { id: 'fiscal', label: 'IR & DARF / DeCripto', icon: Landmark },
@@ -105,6 +112,7 @@ const TAB_TITLES: Record<BitCofreTab, string> = {
   wallets: 'Carteiras',
   buckets: 'Colchão e baldes',
   realization: 'Plano de realização',
+  simulator: 'Simulador DCA',
   numbers: 'Números',
   goals: 'Metas',
   fiscal: 'IR Anual, DARF 4600 & DeCripto',
@@ -131,6 +139,7 @@ export function App() {
   const [isRefreshingQuote, setIsRefreshingQuote] = useState(false);
   const [syncingWalletIds, setSyncingWalletIds] = useState<Record<string, boolean>>({});
   const [isImportingPending, setIsImportingPending] = useState(false);
+  const [storageHydrated, setStorageHydrated] = useState(false);
   const [tourRun, setTourRun] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
 
@@ -182,13 +191,36 @@ export function App() {
     }, 3600);
   }, []);
 
+  // Hidratação do IndexedDB (com migração do localStorage): até concluir,
+  // nada é gravado, para o estado inicial não sobrescrever o banco.
   useEffect(() => {
-    saveWorkspaceState(workspace);
-  }, [workspace]);
+    let cancelled = false;
+    void (async () => {
+      const [storedWorkspace, storedPrivacy, storedQuote] = await Promise.all([
+        loadWorkspaceStateAsync(),
+        loadPrivacyModeAsync(),
+        loadStoredQuoteAsync(),
+      ]);
+      if (cancelled) return;
+      setWorkspace(storedWorkspace);
+      setHideValues(storedPrivacy);
+      setQuote((prev) => (storedQuote.updatedAt >= prev.updatedAt ? storedQuote : prev));
+      setStorageHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
+    if (!storageHydrated) return;
+    saveWorkspaceState(workspace);
+  }, [workspace, storageHydrated]);
+
+  useEffect(() => {
+    if (!storageHydrated) return;
     savePrivacyMode(hideValues);
-  }, [hideValues]);
+  }, [hideValues, storageHydrated]);
 
   useEffect(() => {
     if (!alertsOpen) return;
@@ -761,7 +793,7 @@ export function App() {
                 onClick={() => {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
-                  if (tourRun && item.id !== 'realization') {
+                  if (tourRun && item.id !== 'realization' && item.id !== 'simulator') {
                     jumpToTourTab(item.id);
                   }
                 }}
@@ -1063,6 +1095,12 @@ export function App() {
                 hideValues={hideValues}
                 onUpdateTranches={handleUpdateTranches}
               />
+            </section>
+          )}
+
+          {activeTab === 'simulator' && (
+            <section data-tour="view-simulator">
+              <SimuladorDcaView quote={quote} hideValues={hideValues} />
             </section>
           )}
 
