@@ -153,6 +153,7 @@ export interface StackrSettings {
   cdiSourceLabel?: string;
   customAthBrl: number | null;
   alertsEnabled: boolean;
+  dismissedAlertIds?: string[];
 }
 
 export interface StackrWorkspaceState {

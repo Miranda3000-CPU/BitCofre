@@ -103,6 +103,7 @@ export const DEFAULT_SETTINGS: StackrSettings = {
   cdiSourceLabel: 'BCB / BrasilAPI',
   customAthBrl: null,
   alertsEnabled: true,
+  dismissedAlertIds: [],
 };
 
 export const DEFAULT_MARKET_QUOTE: MarketQuote = {

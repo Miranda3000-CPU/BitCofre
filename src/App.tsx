@@ -3,6 +3,8 @@ import {
   BarChart3,
   Bell,
   Calculator,
+  Check,
+  CheckCheck,
   CircleDollarSign,
   Compass,
   Droplets,
@@ -32,7 +34,8 @@ import {
   StackrSettings,
   StackrWorkspaceState,
 } from './types/bitcoin';
-import { runBitcoinEngine } from './utils/bitcoinEngine';
+import { countUnreadAlertsByKind, dismissAlertIds, getUnreadAlerts } from './utils/alerts';
+import { EngineBackend, initGoWasmEngine, runBitcoinEngineWithBridge } from './utils/goWasmBridge';
 import { formatBrlCompact } from './utils/bitcoinFormatters';
 import {
   fetchBitcoinHistoricalChart,
@@ -140,6 +143,7 @@ export function App() {
   const [syncingWalletIds, setSyncingWalletIds] = useState<Record<string, boolean>>({});
   const [isImportingPending, setIsImportingPending] = useState(false);
   const [storageHydrated, setStorageHydrated] = useState(false);
+  const [engineBackend, setEngineBackend] = useState<EngineBackend>('ts-fallback');
   const [tourRun, setTourRun] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
 
@@ -309,6 +313,19 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Carregamento assíncrono não bloqueante do motor Go WebAssembly (fallback transparente em TS)
+  useEffect(() => {
+    let active = true;
+    void initGoWasmEngine().then((backend) => {
+      if (active && backend === 'go-wasm') {
+        setEngineBackend('go-wasm');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const earliestEntryDate = useMemo(() => {
     if (workspace.entries.length === 0) return null;
     let earliest = workspace.entries[0].date.slice(0, 10);
@@ -367,21 +384,27 @@ export function App() {
   const hasAnyModalOpen = entryModalOpen || planModalOpen || csvModalOpen || walletModalOpen;
   const effectiveTourRun = tourRun && !hasAnyModalOpen;
 
-  const engine = useMemo(
-    () =>
-      runBitcoinEngine({
-        entries: workspace.entries,
-        quote,
-        history,
-        cdiHistory: earliestEntryDate ? cdiHistory : [],
-        wallets: workspace.wallets,
-        cushionMovements: workspace.cushionMovements,
-        buckets: workspace.buckets,
-        settings: workspace.settings,
-        sellTranches: workspace.sellTranches,
-        dcaPlan: workspace.dcaPlan,
-      }),
-    [workspace, quote, history, earliestEntryDate, cdiHistory]
+  const enginePayload = useMemo(() => {
+    const baseParams = {
+      entries: workspace.entries,
+      quote,
+      history,
+      cdiHistory: earliestEntryDate ? cdiHistory : [],
+      wallets: workspace.wallets,
+      cushionMovements: workspace.cushionMovements,
+      buckets: workspace.buckets,
+      settings: workspace.settings,
+      sellTranches: workspace.sellTranches,
+      dcaPlan: workspace.dcaPlan,
+    };
+    return runBitcoinEngineWithBridge(baseParams, engineBackend);
+  }, [workspace, quote, history, earliestEntryDate, cdiHistory, engineBackend]);
+
+  const engine = enginePayload.result;
+
+  const unreadAlerts = useMemo(
+    () => getUnreadAlerts(engine.activeAlerts, workspace.settings.dismissedAlertIds),
+    [engine.activeAlerts, workspace.settings.dismissedAlertIds]
   );
 
   const primaryGoal = useMemo(
@@ -747,7 +770,37 @@ export function App() {
     pushToast('Todos os dados locais foram limpos.', 'info');
   };
 
-  const fiscalAlertsCount = engine.activeAlerts.filter((a) => a.kind === 'fiscal').length;
+  const handleDismissAlert = useCallback(
+    (alertId: string) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          dismissedAlertIds: dismissAlertIds(prev.settings.dismissedAlertIds, [alertId]),
+        },
+      }));
+      pushToast('Notificação marcada como lida.', 'info');
+    },
+    [pushToast]
+  );
+
+  const handleDismissAllAlerts = useCallback(() => {
+    const ids = unreadAlerts.map((a) => a.id);
+    if (ids.length === 0) return;
+    setWorkspace((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        dismissedAlertIds: dismissAlertIds(prev.settings.dismissedAlertIds, ids),
+      },
+    }));
+    setAlertsOpen(false);
+    pushToast('Notificações marcadas como lidas.', 'info');
+  }, [unreadAlerts, pushToast]);
+
+  const unreadBucketAlertsCount = countUnreadAlertsByKind(unreadAlerts, 'bucket');
+  const unreadRealizationAlertsCount = countUnreadAlertsByKind(unreadAlerts, 'realization');
+  const fiscalAlertsCount = countUnreadAlertsByKind(unreadAlerts, 'fiscal');
 
   const renderNavContent = (variant: 'desktop' | 'mobile') => (
     <div className="flex flex-col h-full justify-between px-3 py-5">
@@ -779,9 +832,9 @@ export function App() {
             const isActive = activeTab === item.id;
             const badgeCount =
               item.id === 'buckets'
-                ? engine.unlockedBucketsCount
+                ? unreadBucketAlertsCount
                 : item.id === 'realization'
-                  ? engine.triggeredTranchesCount
+                  ? unreadRealizationAlertsCount
                   : item.id === 'fiscal'
                     ? fiscalAlertsCount
                     : 0;
@@ -931,47 +984,74 @@ export function App() {
                 className="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white dark:bg-[#111928] border border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
-                {engine.activeAlerts.length > 0 && (
+                {unreadAlerts.length > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-4.5 h-4.5 px-1 rounded-full bg-[#f59e0b] text-slate-950 text-[10px] font-bold flex items-center justify-center font-mono-tabular">
-                    {engine.activeAlerts.length}
+                    {unreadAlerts.length}
                   </span>
                 )}
               </button>
 
               {alertsOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white dark:bg-[#101726] border border-slate-200 dark:border-white/[0.1] shadow-2xl p-4 z-50 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="font-display font-semibold text-sm text-slate-900 dark:text-white">
-                      Alertas do BitCofre
-                    </p>
-                    <span className="text-[11px] font-mono-tabular text-slate-500">
-                      {engine.activeAlerts.length} ativo(s)
-                    </span>
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-[#101726] border border-slate-200 dark:border-white/[0.1] shadow-2xl p-4 z-50 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <p className="font-display font-semibold text-sm text-slate-900 dark:text-white truncate">
+                        Alertas do BitCofre
+                      </p>
+                      <span className="text-[11px] font-mono-tabular text-slate-500">
+                        · {unreadAlerts.length}
+                      </span>
+                    </div>
+                    {unreadAlerts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleDismissAllAlerts}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#f59e0b] hover:underline shrink-0 cursor-pointer"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        Marcar todas como lidas
+                      </button>
+                    )}
                   </div>
 
-                  {engine.activeAlerts.length === 0 ? (
+                  {unreadAlerts.length === 0 ? (
                     <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
-                      Nenhum balde liberado, recebimento pendente ou obrigação fiscal no momento.
+                      Nenhum balde liberado, recebimento pendente ou obrigação fiscal não lida no
+                      momento.
                     </p>
                   ) : (
                     <div className="space-y-2 max-h-72 overflow-y-auto">
-                      {engine.activeAlerts.map((alert) => (
-                        <button
+                      {unreadAlerts.map((alert) => (
+                        <div
                           key={alert.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveTab(alert.actionTab);
-                            setAlertsOpen(false);
-                          }}
-                          className="w-full text-left p-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] hover:bg-slate-100 dark:hover:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.06] transition-colors cursor-pointer"
+                          className="flex items-start gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] hover:bg-slate-100 dark:hover:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.06] transition-colors"
                         >
-                          <p className="text-xs font-semibold text-slate-900 dark:text-white">
-                            {alert.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                            {alert.description}
-                          </p>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleDismissAlert(alert.id);
+                              setActiveTab(alert.actionTab);
+                              setAlertsOpen(false);
+                            }}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                              {alert.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                              {alert.description}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDismissAlert(alert.id)}
+                            title="Marcar como lida"
+                            aria-label={`Marcar "${alert.title}" como lida`}
+                            className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -1143,6 +1223,7 @@ export function App() {
               <AjustesView
                 workspace={workspace}
                 quote={quote}
+                engineBackend={engineBackend}
                 isRefreshingQuote={isRefreshingQuote}
                 onRefreshRates={() => void refreshQuote(false)}
                 onUpdateSettings={handleUpdateSettings}
@@ -1194,6 +1275,7 @@ export function App() {
         open={csvModalOpen}
         onClose={() => setCsvModalOpen(false)}
         quote={quote}
+        existingEntries={workspace.entries}
         onConfirmImport={handleConfirmCsvImport}
       />
 

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { MarketQuote, StackrSettings, StackrWorkspaceState } from '../types/bitcoin';
 import { formatPercent } from '../utils/bitcoinFormatters';
+import { EngineBackend } from '../utils/goWasmBridge';
 import { exportWorkspaceJsonFile, parseWorkspaceJsonFile } from '../utils/stackrStorage';
 import { Button } from './ui/Button';
 import { Card } from './ui/Card';
@@ -19,6 +20,7 @@ import { Dialog } from './ui/Dialog';
 interface AjustesViewProps {
   workspace: StackrWorkspaceState;
   quote?: MarketQuote;
+  engineBackend?: EngineBackend;
   isRefreshingQuote?: boolean;
   onRefreshRates?: () => void;
   onUpdateSettings: (next: StackrSettings) => void;
@@ -30,6 +32,7 @@ interface AjustesViewProps {
 export function AjustesView({
   workspace,
   quote,
+  engineBackend = 'ts-fallback',
   isRefreshingQuote = false,
   onRefreshRates,
   onUpdateSettings,
@@ -280,6 +283,15 @@ export function AjustesView({
                 Salvar parâmetros
               </Button>
             </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-white/[0.06]">
+              Motor de cálculo:{' '}
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                {engineBackend === 'go-wasm' ? 'Go WebAssembly' : 'Local (fallback)'}
+              </span>
+              <span className="mx-1.5 text-slate-400">·</span>
+              Execução 100% no navegador
+            </p>
           </div>
         </form>
       </Card>

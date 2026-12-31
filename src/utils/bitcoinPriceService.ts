@@ -124,6 +124,32 @@ export async function fetchHistoricalUsdBrl(
   return { rate: Number((fallbackRate || 5.75).toFixed(4)), source: 'Referência' };
 }
 
+export async function fetchHistoricalEurBrl(
+  isoDate: string,
+  fallbackUsdBrl: number,
+  signal?: AbortSignal
+): Promise<{ rate: number; source: string }> {
+  const cleanDate = isoDate.slice(0, 10);
+
+  try {
+    const res = await fetch(`https://api.frankfurter.app/${cleanDate}?from=EUR&to=BRL`, { signal });
+    if (res.ok) {
+      const json = await res.json();
+      const rate = Number(json?.rates?.BRL);
+      if (Number.isFinite(rate) && rate > 0) {
+        return { rate: Number(rate.toFixed(4)), source: 'Frankfurter' };
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  return {
+    rate: Number(((fallbackUsdBrl || 5.75) * 1.08).toFixed(4)),
+    source: 'Referência',
+  };
+}
+
 export async function fetchLiveBrazilianRates(signal?: AbortSignal): Promise<BrazilianRatesResult> {
   let cdiAnnualPercent: number | null = null;
   let selicAnnualPercent: number | null = null;

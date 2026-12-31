@@ -66,6 +66,15 @@ export function normalizeWorkspaceState(
     settings: {
       ...DEFAULT_WORKSPACE_STATE.settings,
       ...(parsed.settings || {}),
+      dismissedAlertIds: Array.isArray(parsed.settings?.dismissedAlertIds)
+        ? Array.from(
+            new Set(
+              parsed.settings.dismissedAlertIds.filter(
+                (id): id is string => typeof id === 'string' && id.trim().length > 0
+              )
+            )
+          )
+        : [],
     },
   };
 }

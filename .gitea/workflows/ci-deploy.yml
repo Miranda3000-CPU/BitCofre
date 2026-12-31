@@ -38,6 +38,15 @@ jobs:
       - name: Executar suíte de testes (Jest)
         run: npm test
 
+      - name: Configurar Go 1.22 (motor WebAssembly)
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+
+      - name: Testar e compilar motor Go para WebAssembly
+        run: npm run build:wasm
+
       - name: Compilar build de produção (Vite)
         run: npm run build
 
